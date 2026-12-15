@@ -1,112 +1,587 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nobius · The mineral sea</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#112431;color:#fff9e9;font:14px system-ui;overflow:hidden}
-canvas{position:fixed;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-#ui{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#08142166,transparent 20%,transparent 62%,#08121dec);display:flex;flex-direction:column;justify-content:space-between;padding:4vh 4vw}
-header,footer,nav,button,label{display:flex;align-items:center;gap:12px}header,footer{justify-content:space-between}footer{align-items:end}
-strong,small{font:600 12px system-ui;letter-spacing:.38em;text-transform:uppercase}strong{font-size:16px;display:flex;gap:15px;align-items:center}
-i{width:27px;height:27px;border:2px solid;border-radius:100%;position:relative;transform:rotate(-28deg)}i:before{content:'';position:absolute;inset:7px -10px;border:1px solid;border-radius:100%}
-small{font-size:10px;color:#ffdbae}h1{font:normal clamp(38px,5vw,82px)/1 Georgia;margin:.22em 0}
-button,aside{pointer-events:auto;background:#0b1c28aa;border:1px solid #fff5;color:inherit;border-radius:28px;padding:12px 18px;backdrop-filter:blur(14px);font:inherit;cursor:pointer}
-button:hover,button[aria-pressed=true]{background:#fff2d9;color:#152534}button:focus-visible{outline:3px solid #ffc17c}
-aside{position:absolute;right:4vw;top:calc(4vh + 58px);border-radius:18px;padding:20px;cursor:auto;background:#0c1d2bec}
-label{justify-content:space-between;margin:13px 0}input{accent-color:#ffd297}#msg{position:fixed;inset:45% 10% auto;text-align:center}
-p{margin:0;color:#eee;font-size:13px}nav{flex-wrap:wrap;gap:7px}#show{position:fixed;right:14px;top:14px;opacity:.35}#show:hover{opacity:1}[hidden]{display:none!important}
-@media(max-width:850px){footer{align-items:start;flex-direction:column;gap:20px}button{padding:10px 12px;font-size:12px}strong{font-size:12px;letter-spacing:.24em}i{width:24px;height:24px}nav{gap:5px}}
-</style></head><body><style>
-footer{display:grid;grid-template-columns:1fr;width:100%;gap:18px}
-#places{flex-wrap:nowrap;overflow:auto;scrollbar-width:none;white-space:nowrap;max-width:100%;min-width:0;padding:4px 0;mask-image:linear-gradient(90deg,black 99%,transparent)}
-#places button{flex:none;padding:10px 16px;font-size:13px}
-#places button:nth-child(5){margin-left:14px}
-#places button:nth-child(n+5):before{content:"◇";color:#ffc886;font-size:15px}
-#places button[aria-pressed=true]:before{color:#67462a}
-#places, #places button{touch-action:pan-y;user-select:none}
-#places{pointer-events:auto;cursor:grab}
-#ui{padding:3.5vh 3.6vw;grid-template-columns:minmax(0,1fr)}
-footer>div{min-width:0}h1{font-size:clamp(34px,4.3vw,70px)}
-#action{margin-top:12px;background:#ffe0a6;color:#29200f;border:0}
-#detail{max-width:390px;line-height:1.5;text-shadow:0 1px 4px #000}
-dialog{color:#e7f3f0;border:1px solid #89b7b45c;background:radial-gradient(ellipse at top,#18363c,#09171e 85%);width:min(92vw,560px);padding:clamp(16px,4vw,32px);border-radius:22px;box-shadow:0 28px 100px #02070ba6}
-dialog::backdrop{background:#04101699;backdrop-filter:blur(7px)}
-dialog h2{font:normal 36px Georgia;margin:14px 0 8px}dialog p{line-height:1.55;color:#c6d7d7}
-#board{position:relative;display:flex;justify-content:space-between;padding:14px 0;touch-action:none;user-select:none}
-#board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#board button{justify-content:center;font:22px monospace;height:clamp(36px,7vh,52px);width:62px;margin:8px 3px;border-radius:12px;border-color:var(--ink);color:var(--ink);background:#10252c}
-#board button.on{box-shadow:0 0 16px var(--ink);background:#24464b}
-#board button.done{opacity:1;background:var(--ink);color:#071923}
-#status{color:#ffda9e;min-height:24px;font-size:14px}
-#toast{position:fixed;top:17%;left:50%;transform:translateX(-50%);padding:15px 24px;background:#0b202ae8;border:1px solid #ffd392;border-radius:16px;text-align:center;pointer-events:none}
-#toast div{font:30px Georgia;margin-top:6px;white-space:nowrap}
-#hint{position:fixed;top:12%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;color:#fff;text-shadow:0 1px 5px black;pointer-events:none}
-@media(max-width:850px){#hint{top:14%;font-size:11px}footer{gap:6px}#detail{max-width:85vw;font-size:12px}#places{max-width:92vw}#places button{padding:9px 12px}}
-@media(min-width:850px) and (max-width:1150px){#places button{padding:10px 9px;font-size:12px;gap:5px}#places button:nth-child(5){margin-left:2px}}
-#hint{animation:fade 1s 9s forwards}@keyframes fade{to{opacity:0}}
-#detail{color:#fff8ed}
-</style>
-<dialog id="relay"><header><small id="mode"></small><button id="closeRelay">Close</button></header>
-<h2>Orbital uplink</h2><p id="task"></p>
-<div id="board"><svg></svg><div id="left"></div><div id="right"></div></div>
-<p id="status" role="status"></p><button id="send" hidden>Transmit signal ↗</button></dialog>
-<div id="toast" role="status" hidden><small>Rover sighting</small><div>Super Explorer</div></div>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nobius · The mineral sea</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #112431;
+        color: #fff9e9;
+        font: 14px system-ui;
+        overflow: hidden;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      #ui {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(#08142166, transparent 20%, transparent 62%, #08121dec);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 4vh 4vw;
+      }
+      header,
+      footer,
+      nav,
+      button,
+      label {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header,
+      footer {
+        justify-content: space-between;
+      }
+      footer {
+        align-items: end;
+      }
+      strong,
+      small {
+        font: 600 12px system-ui;
+        letter-spacing: 0.38em;
+        text-transform: uppercase;
+      }
+      strong {
+        font-size: 16px;
+        display: flex;
+        gap: 15px;
+        align-items: center;
+      }
+      i {
+        width: 27px;
+        height: 27px;
+        border: 2px solid;
+        border-radius: 100%;
+        position: relative;
+        transform: rotate(-28deg);
+      }
+      i:before {
+        content: "";
+        position: absolute;
+        inset: 7px -10px;
+        border: 1px solid;
+        border-radius: 100%;
+      }
+      small {
+        font-size: 10px;
+        color: #ffdbae;
+      }
+      h1 {
+        font: normal clamp(38px, 5vw, 82px) / 1 Georgia;
+        margin: 0.22em 0;
+      }
+      button,
+      aside {
+        pointer-events: auto;
+        background: #0b1c28aa;
+        border: 1px solid #fff5;
+        color: inherit;
+        border-radius: 28px;
+        padding: 12px 18px;
+        backdrop-filter: blur(14px);
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover,
+      button[aria-pressed="true"] {
+        background: #fff2d9;
+        color: #152534;
+      }
+      button:focus-visible {
+        outline: 3px solid #ffc17c;
+      }
+      aside {
+        position: absolute;
+        right: 4vw;
+        top: calc(4vh + 58px);
+        border-radius: 18px;
+        padding: 20px;
+        cursor: auto;
+        background: #0c1d2bec;
+      }
+      label {
+        justify-content: space-between;
+        margin: 13px 0;
+      }
+      input {
+        accent-color: #ffd297;
+      }
+      #msg {
+        position: fixed;
+        inset: 45% 10% auto;
+        text-align: center;
+      }
+      p {
+        margin: 0;
+        color: #eee;
+        font-size: 13px;
+      }
+      nav {
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+      #show {
+        position: fixed;
+        right: 14px;
+        top: 14px;
+        opacity: 0.35;
+      }
+      #show:hover {
+        opacity: 1;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 850px) {
+        footer {
+          align-items: start;
+          flex-direction: column;
+          gap: 20px;
+        }
+        button {
+          padding: 10px 12px;
+          font-size: 12px;
+        }
+        strong {
+          font-size: 12px;
+          letter-spacing: 0.24em;
+        }
+        i {
+          width: 24px;
+          height: 24px;
+        }
+        nav {
+          gap: 5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <style>
+      footer {
+        display: grid;
+        grid-template-columns: 1fr;
+        width: 100%;
+        gap: 18px;
+      }
+      #places {
+        flex-wrap: nowrap;
+        overflow: auto;
+        scrollbar-width: none;
+        white-space: nowrap;
+        max-width: 100%;
+        min-width: 0;
+        padding: 4px 0;
+        mask-image: linear-gradient(90deg, black 99%, transparent);
+      }
+      #places button {
+        flex: none;
+        padding: 10px 16px;
+        font-size: 13px;
+      }
+      #places button:nth-child(5) {
+        margin-left: 14px;
+      }
+      #places button:nth-child(n + 5):before {
+        content: "◇";
+        color: #ffc886;
+        font-size: 15px;
+      }
+      #places button[aria-pressed="true"]:before {
+        color: #67462a;
+      }
+      #places,
+      #places button {
+        touch-action: pan-y;
+        user-select: none;
+      }
+      #places {
+        pointer-events: auto;
+        cursor: grab;
+      }
+      #ui {
+        padding: 3.5vh 3.6vw;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      footer > div {
+        min-width: 0;
+      }
+      h1 {
+        font-size: clamp(34px, 4.3vw, 70px);
+      }
+      #action {
+        margin-top: 12px;
+        background: #ffe0a6;
+        color: #29200f;
+        border: 0;
+      }
+      #detail {
+        max-width: 390px;
+        line-height: 1.5;
+        text-shadow: 0 1px 4px #000;
+      }
+      dialog {
+        color: #e7f3f0;
+        border: 1px solid #89b7b45c;
+        background: radial-gradient(ellipse at top, #18363c, #09171e 85%);
+        width: min(92vw, 560px);
+        padding: clamp(16px, 4vw, 32px);
+        border-radius: 22px;
+        box-shadow: 0 28px 100px #02070ba6;
+      }
+      dialog::backdrop {
+        background: #04101699;
+        backdrop-filter: blur(7px);
+      }
+      dialog h2 {
+        font: normal 36px Georgia;
+        margin: 14px 0 8px;
+      }
+      dialog p {
+        line-height: 1.55;
+        color: #c6d7d7;
+      }
+      #board {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        padding: 14px 0;
+        touch-action: none;
+        user-select: none;
+      }
+      #board svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      #board button {
+        justify-content: center;
+        font: 22px monospace;
+        height: clamp(36px, 7vh, 52px);
+        width: 62px;
+        margin: 8px 3px;
+        border-radius: 12px;
+        border-color: var(--ink);
+        color: var(--ink);
+        background: #10252c;
+      }
+      #board button.on {
+        box-shadow: 0 0 16px var(--ink);
+        background: #24464b;
+      }
+      #board button.done {
+        opacity: 1;
+        background: var(--ink);
+        color: #071923;
+      }
+      #status {
+        color: #ffda9e;
+        min-height: 24px;
+        font-size: 14px;
+      }
+      #toast {
+        position: fixed;
+        top: 17%;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 15px 24px;
+        background: #0b202ae8;
+        border: 1px solid #ffd392;
+        border-radius: 16px;
+        text-align: center;
+        pointer-events: none;
+      }
+      #toast div {
+        font: 30px Georgia;
+        margin-top: 6px;
+        white-space: nowrap;
+      }
+      #hint {
+        position: fixed;
+        top: 12%;
+        left: 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+        font-size: 12px;
+        color: #fff;
+        text-shadow: 0 1px 5px black;
+        pointer-events: none;
+      }
+      @media (max-width: 850px) {
+        #hint {
+          top: 14%;
+          font-size: 11px;
+        }
+        footer {
+          gap: 6px;
+        }
+        #detail {
+          max-width: 85vw;
+          font-size: 12px;
+        }
+        #places {
+          max-width: 92vw;
+        }
+        #places button {
+          padding: 9px 12px;
+        }
+      }
+      @media (min-width: 850px) and (max-width: 1150px) {
+        #places button {
+          padding: 10px 9px;
+          font-size: 12px;
+          gap: 5px;
+        }
+        #places button:nth-child(5) {
+          margin-left: 2px;
+        }
+      }
+      #hint {
+        animation: fade 1s 9s forwards;
+      }
+      @keyframes fade {
+        to {
+          opacity: 0;
+        }
+      }
+      #detail {
+        color: #fff8ed;
+      }
+      #action {
+        padding: 11px 18px;
+        font-weight: 600;
+        font-size: 13px;
+        box-shadow: 0 3px 22px #17110d3d;
+      }
+      #action:hover {
+        background: #fff4d9;
+        transform: translateY(-1px);
+      }
+      #action:active {
+        transform: translateY(1px);
+      }
+      #places button {
+        background: #0a151dbd;
+      }
+      #places button:is(:hover, [aria-pressed="true"]) {
+        background: #ffefd0;
+      }
+      #places button:hover:before {
+        color: #67462a;
+      }
+      #ui {
+        background: linear-gradient(#07162366, transparent 19%, transparent 56%, #07131cea);
+      }
+      .scope #ui {
+        background: radial-gradient(circle at center, transparent 32vh, #06131e7a 56vh, #09131edb 91vh);
+      }
+      .scope #ui:before {
+        content: "";
+        position: absolute;
+        width: 62vh;
+        height: 62vh;
+        border: 1px solid #fffb;
+        left: 50%;
+        top: 50%;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+      }
+      @media (max-height: 560px) {
+        #detail,
+        #hint {
+          display: none;
+        }
+        h1 {
+          font-size: 28px;
+        }
+        #action {
+          padding: 8px 12px;
+        }
+        footer {
+          gap: 4px;
+        }
+      }
+    </style>
+    <dialog id="relay">
+      <header><small id="mode"></small><button id="closeRelay">Close</button></header>
+      <h2>Orbital uplink</h2>
+      <p id="task"></p>
+      <div id="board">
+        <svg></svg>
+        <div id="left"></div>
+        <div id="right"></div>
+      </div>
+      <p id="status" role="status"></p>
+      <button id="send" hidden>Transmit signal ↗</button>
+    </dialog>
+    <div id="toast" role="status" hidden>
+      <small>Rover sighting</small>
+      <div>Super Explorer</div>
+    </div>
 
-<canvas aria-label="Nobius panorama. Drag or use arrow keys to look around."></canvas>
-<div id="ui" hidden><header><strong><i></i>NOBIUS</strong><nav><button id="mix" aria-expanded="false">♫ &nbsp; Audio</button><button id="hide">Hide controls</button></nav></header>
-<aside hidden><small>Soundscape</small><label>Wind & life <input type="range" value="50" id="wind"></label><label>Music <input type="range" value="30" id="music"></label><button id="power">Enable audio</button></aside>
-<div id="hint">Drag to look · Scroll to zoom · Drag the route bar to travel</div><footer><div><small>The mineral sea</small><h1 aria-live="polite">Amber Shelf</h1><p id="detail"></p><button hidden id="action"></button></div><nav id="places" aria-label="Travel to viewpoint"></nav></footer></div>
-<button hidden id="show">Show controls</button><div id="msg">Opening Nobius…</div>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
-<script>
-'use strict';
-const $=s=>document.querySelector(s),canvas=$('canvas'),msg=$('#msg');
-function start(){
-const T=THREE,renderer=new T.WebGLRenderer({canvas,antialias:true}),scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1,.06,1800);
-function resize(){renderer.setPixelRatio(Math.min(devicePixelRatio,1.55,2400/innerWidth));renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
-resize();addEventListener('resize',resize);
-let seed=1234;
-const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),sin=Math.sin,cos=Math.cos,mix=(a,b,t)=>a+(b-a)*t,smooth=t=>t*t*(3-2*t);
-const noiseTable=Float32Array.from({length:65536},rand);
-function n(x,z){
- let i=Math.floor(x),j=Math.floor(z),a=smooth(x-i),b=smooth(z-j),k=i+256*j;
- return mix(mix(noiseTable[k&65535],noiseTable[(k+1)&65535],a),mix(noiseTable[(k+256)&65535],noiseTable[(k+257)&65535],a),b)
-}
-// Local coordinates face down the negative Z axis at each landing point.
-const sites=[['Echo Vault',-47,19,0],['Drift Yard',43,-28,0],['Signal Ridge',-10,-52,0],['Violet Spring',45,52,0]];
-function height(x,z){
- for(const [,a,b] of sites){
-  const d=Math.hypot(x-a,z-b+5);
-  if(d<19)return mix(4,rawHeight(x,z),smooth(Math.max(0,(d-11)/8)))
- }
- return rawHeight(x,z)
-}
-function clearSite(x,z){return sites.some(([,a,b])=>Math.hypot(x-a,z-b+7)<6.3)}
-function rawHeight(x,z){
- let f=n(x*.012+2,z*.012)+.26*n(x*.037,z*.037)+.12*n(x*.09,z*.09)+.04*n(x*.25,z*.25);
- let cliffs=smooth(T.MathUtils.clamp((f-.78)*5,0,1))*Math.min(1,Math.max(0,(Math.hypot(x,z)-50)/65));
- return cliffs*(15+19*n(x/90,z/90))+f*6+sin(x*.09+z*.12+f*4)*1.25+.15*n(x,z)
-}
-// Bake soft contact shadows into a single ground-space texture.
-const map=document.createElement('canvas');map.width=map.height=2048;
-const ctx=map.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,2048,2048);
-function shadow(x,z,r){
- ctx.save();ctx.translate(1024+10*x-4*r,1024+10*z+6*r);ctx.rotate(-1);ctx.scale(21*r,11*r);
- const gradient=ctx.createRadialGradient(0,0,0,0,0,1);
- gradient.addColorStop(0,'#000b');gradient.addColorStop(1,'#0000');
- ctx.fillStyle=gradient;ctx.fillRect(-1,-1,2,2);ctx.restore()
-}
-const shade=new T.CanvasTexture(map);shade.flipY=false;
-const clock={value:0},flash={value:0},uniforms={shade:{value:shade},t:clock,flash};
-const noise=`
+    <canvas aria-label="Nobius panorama. Drag or use arrow keys to look around."></canvas>
+    <div id="ui" hidden>
+      <header>
+        <strong><i></i>NOBIUS</strong>
+        <nav>
+          <button id="mix" aria-expanded="false">♫ &nbsp; Audio</button
+          ><button id="hide">Hide controls</button>
+        </nav>
+      </header>
+      <aside hidden>
+        <small>Soundscape</small><label>Wind & life <input type="range" value="50" id="wind" /></label
+        ><label>Music <input type="range" value="30" id="music" /></label
+        ><button id="power">Enable audio</button>
+      </aside>
+      <div id="hint">Drag to look · Scroll to zoom · Drag the route bar to travel</div>
+      <footer>
+        <div>
+          <small>The mineral sea</small>
+          <h1 aria-live="polite">Amber Shelf</h1>
+          <p id="detail"></p>
+          <button hidden id="action"></button>
+        </div>
+        <nav id="places" aria-label="Travel to viewpoint"></nav>
+      </footer>
+    </div>
+    <button hidden id="show">Show controls</button>
+    <div id="msg">Opening Nobius…</div>
+    <script
+      src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"
+      integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O"
+      crossorigin="anonymous"
+    ></script>
+    <script>
+      "use strict";
+      const $ = (s) => document.querySelector(s),
+        canvas = $("canvas"),
+        msg = $("#msg");
+      function start() {
+        const T = THREE,
+          renderer = new T.WebGLRenderer({ canvas, antialias: true }),
+          scene = new T.Scene(),
+          cam = new T.PerspectiveCamera(65, 1, 0.06, 1800);
+        function resize() {
+          renderer.setPixelRatio(Math.min(devicePixelRatio, 1.55, 2400 / innerWidth));
+          renderer.setSize(innerWidth, innerHeight);
+          cam.aspect = innerWidth / innerHeight;
+          cam.updateProjectionMatrix();
+        }
+        resize();
+        addEventListener("resize", resize);
+        let seed = 1234;
+        const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
+          sin = Math.sin,
+          cos = Math.cos,
+          mix = (a, b, t) => a + (b - a) * t,
+          smooth = (t) => t * t * (3 - 2 * t);
+        const noiseTable = Float32Array.from({ length: 65536 }, rand);
+        function n(x, z) {
+          let i = Math.floor(x),
+            j = Math.floor(z),
+            a = smooth(x - i),
+            b = smooth(z - j),
+            k = i + 256 * j;
+          return mix(
+            mix(noiseTable[k & 65535], noiseTable[(k + 1) & 65535], a),
+            mix(noiseTable[(k + 256) & 65535], noiseTable[(k + 257) & 65535], a),
+            b,
+          );
+        }
+        // Local coordinates face down the negative Z axis at each landing point.
+        const sites = [
+          ["Echo Vault", -47, 19, 0],
+          ["Drift Yard", 43, -28, 0],
+          ["Signal Ridge", -10, -52, 0],
+          ["Violet Spring", 45, 52, 0],
+        ];
+        function height(x, z) {
+          for (const [, a, b] of sites) {
+            const d = Math.hypot(x - a, z - b + 5);
+            if (d < 19) return mix(4, rawHeight(x, z), smooth(Math.max(0, (d - 11) / 8)));
+          }
+          return rawHeight(x, z);
+        }
+        function clearSite(x, z) {
+          return sites.some(([, a, b]) => Math.hypot(x - a, z - b + 7) < 6.3);
+        }
+        function rawHeight(x, z) {
+          let f =
+            n(x * 0.012 + 2, z * 0.012) +
+            0.26 * n(x * 0.037, z * 0.037) +
+            0.12 * n(x * 0.09, z * 0.09) +
+            0.04 * n(x * 0.25, z * 0.25);
+          let cliffs =
+            smooth(T.MathUtils.clamp((f - 0.78) * 5, 0, 1)) *
+            Math.min(1, Math.max(0, (Math.hypot(x, z) - 50) / 65));
+          return (
+            cliffs *
+              (14 +
+                20 * n(x / 90, z / 90) +
+                3.8 * n(x * 0.22, z * 0.22) +
+                1.35 * n(x * 0.67, z * 0.67)) +
+            f * 6 +
+            sin(x * 0.09 + z * 0.12 + f * 4) * 1.25 +
+            0.15 * n(x, z)
+          );
+        }
+        // Bake soft contact shadows into a single ground-space texture.
+        const map = document.createElement("canvas");
+        map.width = map.height = 2048;
+        const ctx = map.getContext("2d");
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, 2048, 2048);
+        function shadow(x, z, r) {
+          ctx.save();
+          ctx.translate(1024 + 10 * x, 1024 + 10 * z);
+          ctx.rotate(-1);
+          ctx.scale(14 * r, 11 * r);
+          const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+          gradient.addColorStop(0, "#0008");
+          gradient.addColorStop(1, "#0000");
+          ctx.fillStyle = gradient;
+          ctx.fillRect(-1, -1, 2, 2);
+          ctx.restore();
+        }
+        const shade = new T.CanvasTexture(map);
+        shade.flipY = false;
+        const clock = { value: 0 },
+          flash = { value: 0 },
+          uniforms = { shade: { value: shade }, t: clock, flash };
+        const noise = `
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float N(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);}
 float fb(vec2 p){return N(p)*.5+N(p*2.1)*.25+N(p*4.3)*.14+N(p*8.7)*.07+N(p*17.)*.04;}
 uniform float t,flash; varying vec3 v;
 vec3 sun=normalize(vec3(.56,.245,-1.));
 `;
-const sky=new T.Mesh(new T.SphereGeometry(1200,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms,
-vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:noise+`
+        const sky = new T.Mesh(
+          new T.SphereGeometry(1200, 48, 32),
+          new T.ShaderMaterial({
+            side: T.BackSide,
+            depthWrite: false,
+            uniforms,
+            vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+            fragmentShader:
+              noise +
+              `
 void main(){
  vec3 d=normalize(v);float h=max(0.,d.y),s=max(0.,dot(d,sun));
  vec3 horizon=vec3(.97,.68,.45);
@@ -120,9 +595,9 @@ void main(){
  float front=z-sqrt(max(0.,R*R-r*r));
  if(r<R){
  vec3 norm=normalize(d*front-center);
- float b=dot(axis,norm);
- vec3 stone=mix(vec3(.095,.17,.23),vec3(.96,.71,.49),smoothstep(-.32,.85,dot(norm,sun))*(.69+.36*fb(vec2(b*22.,b*4.))));
- col=mix(col,stone+pow(1.-abs(dot(norm,d)),4.)*.25,atmo);
+ float b=dot(axis,norm);b+=.009*fb(norm.xz*23.+b*12.);
+ vec3 stone=mix(vec3(.095,.17,.23),vec3(.96,.71,.49),smoothstep(-.32,.85,dot(norm,sun))*(.61+.42*fb(vec2(b*44.,b*6.))+.11*sin(137.*b)));
+ stone+=vec3(.095,.06,.042)*fb(vec2(b*56.,norm.x*2.));col=mix(col,stone+pow(1.-abs(dot(norm,d)),4.)*.25,atmo);
  }
  if(a>0.&&rad>1.32&&rad<2.75&&(r>R||a<front)){
  float grain=.32+.45*N(vec2(rad*21.,0))+.08*sin(rad*84.);
@@ -131,189 +606,647 @@ void main(){
  }}
  float storm=smoothstep(.04,.91,d.x*.85+d.z*.58);
  vec2 p=d.xz/(h+.12)*1.2+vec2(t*.016,0.);
- float f=fb(p+fb(p*2.));
+ float f=.85*fb(p+fb(p*2.))+.15*fb(p*9.+fb(p*2.));
  float cloud=smoothstep(.54-storm*.29,.78-storm*.26,f)*smoothstep(.015,.15,h);
  col=mix(col,mix(vec3(.99,.82,.66),vec3(.105,.16,.22)+flash*.36,storm)*(.62+.6*f),cloud*.91*smoothstep(.13,.32,length(d-center)));
  float dust=fb(d.xz*6.+vec2(t*.055,h*9.));
  col=mix(col,vec3(.53,.35,.26)+dust*.21+flash*.13,storm*(1.-smoothstep(.02,.12+dust*.37,h)));
  gl_FragColor=vec4(col,1.);
-}`}));
-scene.add(sky);
-const land=new T.PlaneGeometry(1100,1100,420,420);land.rotateX(-Math.PI/2);
-const pos=land.attributes.position;
-for(let i=0;i<pos.count;i++){
- const warp=a=>a*(.205+.795*Math.abs(a/550)),x=warp(pos.getX(i)),z=warp(pos.getZ(i));pos.setXYZ(i,x,height(x,z),z)
-}
-land.computeVertexNormals();
-scene.add(new T.Mesh(land,new T.ShaderMaterial({uniforms,
-vertexShader:`varying vec3 v,m;void main(){v=position;m=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:noise+`
-uniform sampler2D shade;varying vec3 m;
+}`,
+          }),
+        );
+        scene.add(sky);
+        const land = new T.PlaneGeometry(1100, 1100, 420, 420);
+        land.rotateX(-Math.PI / 2);
+        const pos = land.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const warp = (a) => a * (0.205 + 0.795 * Math.abs(a / 550)),
+            x = warp(pos.getX(i)),
+            z = warp(pos.getZ(i));
+          pos.setXYZ(i, x, height(x, z), z);
+        }
+        land.computeVertexNormals();
+        // Dry Ground Rocks, Poly Haven, CC0. https://polyhaven.com/a/dry_ground_rocks
+        const loader = new T.TextureLoader();
+        function groundMap(channel) {
+          const url =
+            "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_ground_rocks/dry_ground_rocks_" +
+            channel +
+            "_1k.jpg";
+          const buffer = new Uint8Array(channel === "diff" ? [143, 112, 87, 255] : [128, 128, 255, 255]);
+          const fallback = new T.DataTexture(buffer, 1, 1);
+          fallback.needsUpdate = true;
+          const slot = { value: fallback };
+          loader.load(
+            url,
+            (tex) => {
+              tex.wrapS = tex.wrapT = T.RepeatWrapping;
+              tex.anisotropy = Math.min(6, renderer.capabilities.getMaxAnisotropy());
+              slot.value = tex;
+              fallback.dispose();
+            },
+            undefined,
+            () => console.warn("Procedural terrain fallback", channel),
+          );
+          return slot;
+        }
+        const soil = groundMap("diff"),
+          relief = groundMap("nor_gl");
+        const ground = new T.Mesh(
+          land,
+          new T.ShaderMaterial({
+            lights: true,
+            uniforms: {
+              ...T.UniformsUtils.clone(T.ShaderLib.shadow.uniforms),
+              ...uniforms,
+              soil,
+              relief,
+            },
+            vertexShader:
+              "varying vec3 v,m;\n" +
+              T.ShaderLib.shadow.vertexShader.replace(
+                "void main() {",
+                "void main() {v=position;m=normal;",
+              ),
+            fragmentShader:
+              T.ShaderLib.shadow.fragmentShader.split("void main()")[0] +
+              noise +
+              `
+uniform sampler2D shade,soil,relief;varying vec3 m;
 void main(){
- float dist=distance(v,cameraPosition);vec3 normal=normalize(m);
- float g=fb(v.xz*.48+v.y*.7),rock=smoothstep(.16,.55,1.-normal.y)+smoothstep(10.,24.,v.y);
- float strata=N(vec2(v.y*2.4+g*1.8,0.));
- float ripple=sin(v.x*13.+v.z*6.+g*9.)*(1.-smoothstep(4.,22.,dist));
- vec3 sand=mix(vec3(.49,.236,.145),vec3(1.,.743,.47),g)+.014*ripple;
- vec3 base=mix(sand,mix(vec3(.16,.108,.12),vec3(.59,.29,.159),strata),min(rock,1.));
- float lit=max(0.,dot(normalize(normal+vec3(.043*ripple,.0,g*.29)),normalize(vec3(.64,.42,-.88))));
- vec3 col=base*(vec3(.37,.42,.56)+lit*vec3(1.25,.99,.74))+.06*(hash(gl_FragCoord.xy)-.5);
- col*=texture2D(shade,.5+v.xz/204.8).r;
- float drift=fb(vec2(v.x*.08+t*.08,v.z*.34));
- col+=smoothstep(.54,.89,drift)*.13;
- vec3 view=normalize(v-cameraPosition);
+ float dist=distance(v,cameraPosition);
+ vec3 view=normalize(v-cameraPosition),normal=normalize(m);
+ float g=fb(v.xz*.31+v.y*.35);
+ float steep=smoothstep(.12,.56,1.-normal.y);
+ float rock=clamp(steep+smoothstep(12.,29.,v.y),0.,1.);
+ vec2 uv=(v.xz+vec2(.48,.28)*v.y)*.205;
+ vec2 wide=mat2(.39,.92,-.92,.39)*uv*.369;
+ vec3 grain=mix(texture2D(soil,uv).rgb,texture2D(soil,wide).rgb,smoothstep(.3,.7,g)*.65);
+ vec3 bumps=texture2D(relief,uv).xyz*2.-1.;
+ float detail=1.-smoothstep(7.,58.,dist);
+ float beds=v.y*2.4+.72*g+1.1*sin(v.x*.058+v.z*.031);
+ float strata=.64*N(vec2(beds,0.))+.36*N(vec2(beds*4.8,0.));
+ float ripples=cos(v.x*14.+v.z*7.+g*12.)*detail;
+ vec3 sand=mix(vec3(.70,.40,.23),vec3(1.,.775,.51),g);
+ vec3 shale=mix(vec3(.22,.127,.112),vec3(.74,.419,.251),strata);
+ vec3 base=mix(sand,shale,rock);
+ base*=clamp(.38+grain*vec3(1.05,1.28,1.48),.44,1.48);
+ vec3 bn=normalize(normal+vec3(bumps.x*.63+.065*ripples,0.,-bumps.y*.63)*detail);
+ float diffuse=max(0.,dot(bn,sun));
+ float sh=mix(getShadowMask(),1.,smoothstep(19.,29.,dist));
+ float ao=texture2D(shade,.5+v.xz/204.8).r;
+ float cloudShade=smoothstep(.34,.68,fb(v.xz*.024+vec2(.016*t,0.)));
+ vec3 col=base*(vec3(.49,.48,.55)*(.63+.37*normal.y)*mix(.38,1.,ao)+
+   sh*(1.-.36*cloudShade)*vec3(1.33,1.07,.79)*sqrt(diffuse));
+ col+=.035*detail*pow(max(0.,dot(reflect(view,bn),sun)),12.)*sh;
  float storm=smoothstep(.04,.91,view.x*.85+view.z*.58);
  vec3 haze=mix(vec3(.99,.69,.49),vec3(.61,.44,.35)+flash*.13,storm);
- col=mix(col,haze,1.-exp(-dist*(.007+storm*.009)));
+ float drift=fb(vec2(v.x*.084+t*.08,v.z*.34));
+ float veil=1.-exp(-dist*(.006+storm*.009)*(.86+.32*drift));
+ col=mix(col,haze,veil);
  gl_FragColor=vec4(col,1.);
-}`})));
-scene.fog=new T.FogExp2(0xe7a77e,.012);
-scene.add(new T.HemisphereLight(0xfff0dd,0x7095be,1.5));
-const light=new T.DirectionalLight(0xffd297,3);light.position.set(6,4,-8);scene.add(light);
-const stops=[['Amber Shelf',0,0,0],['Salt Basin',-35,-23,-1.18],['Stormfront',36,16,2.06],['Eastern Rim',6,43,-.37],...sites];
-const dummy=new T.Object3D(),rocks=new T.InstancedMesh(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({flatShading:true}),3800);
-for(let i=0;i<rocks.count;i++){
- let x=rand()*160-80,z=rand()*160-80,r=.05+rand()**5*1.14;
- if(clearSite(x,z)||stops.some(([,a,b])=>Math.hypot(x-a,z-b)<4))r*=.16;
- shadow(x,z,r);dummy.position.set(x,height(x,z)-r*.13,z);dummy.rotation.set(rand()*.4,rand()*6,rand()*.45);dummy.scale.set(r,r*(.24+rand()*.5),r*.75);dummy.updateMatrix();
- rocks.setMatrixAt(i,dummy.matrix);rocks.setColorAt(i,new T.Color(0x805342).multiplyScalar(.38+rand()))
-}
-scene.add(rocks);
-const flora=[],leaf=new T.PlaneGeometry(1,1,3,10),lp=leaf.attributes.position;
-for(let i=0;i<lp.count;i++){
- let y=lp.getY(i)+.5,x=lp.getX(i);lp.setXYZ(i,x*.31*Math.pow(sin(y*Math.PI),.65),y,y*y*.51+x*x*.13)
-}
-leaf.computeVertexNormals();
-const colors=[];for(let i=0;i<lp.count;i++){let y=lp.getY(i);colors.push(...new T.Color(0x082937).lerp(new T.Color(0x389f90),y*y).lerp(new T.Color(0xffde88),y**12).toArray())}
-leaf.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-const blades=new T.InstancedMesh(leaf,new T.MeshStandardMaterial({roughness:.5,vertexColors:true,side:T.DoubleSide}),9*184);scene.add(blades);blades.frustumCulled=false;
-for(const [,x,z,a] of stops)for(let j=0;j<23;j++){
- let angle=a+(j==0?-.72:j==1?.83:rand()*6.28),r=j<2?4.8:6+rand()*21,X=x+sin(angle)*r,Z=z-cos(angle)*r;
- if(!clearSite(X,Z))flora.push([X,height(X,Z),Z,j<2?1.74:.6+rand()*2])
-}
-blades.count=flora.length*9;flora.forEach(([x,y,z,r])=>shadow(x,z,r*.65));shade.needsUpdate=true;
-const wings=new T.PlaneGeometry(2,1,28,6),wp=wings.attributes.position,orig=wp.array.slice(),flock=[];
-const velvet=new T.MeshStandardMaterial({color:0x274450,side:T.DoubleSide,roughness:.65});
-for(let i=0;i<12;i++){let ray=new T.Mesh(wings.clone(),velvet);ray.scale.setScalar(.57+rand()*.9);flock.push(ray);scene.add(ray)}
-const motes=new T.BufferGeometry();motes.setAttribute('position',new T.Float32BufferAttribute(Array.from({length:6000},(_,i)=>i%3==1?rand()*14:rand()*135-67),3));const dust=new T.Points(motes,new T.PointsMaterial({size:.034,color:0xffdfa4,transparent:true,opacity:.57}));scene.add(dust);
-// Reuse shapes and weathered materials throughout the abandoned installations.
-const unit=new T.BoxGeometry(),drum=new T.CylinderGeometry(1,1,1,24),ball=new T.SphereGeometry(1,20,14);
-const patina=document.createElement('canvas');patina.width=patina.height=256;
-const paint=patina.getContext('2d');paint.fillStyle='#eceae4';paint.fillRect(0,0,256,256);
-for(let i=0;i<8500;i++){
- paint.fillStyle=i%6?'#34251b24':'#90442133';
- paint.fillRect(rand()*256,rand()*256,rand()*2,rand()**5*19+1)
-}
-const wear=new T.CanvasTexture(patina);
-function alloy(color,metalness=.4){return new T.MeshStandardMaterial({color,metalness,roughness:.61,map:wear})}
-const basalt=alloy(0x42545a),brass=alloy(0xe5954d),bone=alloy(0xddd1b1),rust=alloy(0x9e4730),black=alloy(0x202a31,.17),ice=new T.MeshBasicMaterial({color:0x8effe6}),hot=new T.MeshBasicMaterial({color:0xffb74a});
-function group(parent,x,y,z){const g=new T.Group();g.position.set(x,y,z);parent.add(g);return g}
-function part(parent,geo,mat,x,y,z,w=1,h=1,d=1){
- const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(w,h,d);parent.add(m);return m
-}
-const box=(p,m,...a)=>part(p,unit,m,...a);
-function rim(p,m,x,y,z,r,th,start=0,arc=Math.PI*2){
- const ring=part(p,new T.TorusGeometry(r,th,8,64,arc),m,x,y,z);ring.rotation.z=start;return ring
-}
-function line(p,m,points,r=.045){
- return part(p,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a))),22,r,7),m,0,0,0)
-}
-const roots=sites.map(([,x,z])=>{shadow(x, z-8,3);return group(scene,x,4,z-8)});
-const [vault,yard,tower,spring]=roots;
-const arch=group(vault,0,2.38,0);arch.rotation.set(.08,.38,-.18);
-rim(arch,basalt,0,0,0,2.72,.39,-1.25,5.48);
-rim(arch,brass,0,0,.32,2.72,.065,-1.25,5.48);
-rim(arch,ice,0,0,0,2.29,.022,.3,3.8);
-for(let i=0;i<25;i++){
- const a=i*.22-1.23;
- box(arch,i%4?bone:brass,2.74*cos(a),2.74*sin(a),0,.86,.41,.9).rotation.z=a;
- box(arch,i%4?basalt:ice,2.8*cos(a),2.8*sin(a),.46,.42,.056,.05).rotation.z=a
-}
-for(const side of [-1,1]){
- const foot=group(vault,side*1.11,.19,-.18);foot.rotation.y=.38;
- box(foot,basalt,0,0,0,1.52,.49,1.46);box(foot,brass,0,.26,0,1.3,.06,1.16)
-}
-for(let i=0;i<9;i++){
- const x=(i%2?1:-1)*(3.8+i*.57),z=rand()*6-3,h=1+rand()*3;
- const relic=group(vault,x,0,z);relic.rotation.z=rand()*.6-.3;
- box(relic,basalt,0,h*.45,0,.83,h,.72);
- box(relic,brass,0,h*.8,0,.94,.11,.82);
- for(let j=0;j<3;j++)box(relic,ice,0,h*.64-j*.18,.37,.12+j*.07,.043,.03)
- shadow(x-47,z+11,1)
-}
-// A toppled mineral harvester with a fractured turbine and a collapsed boom.
-for(let i=0;i<5;i++){
- const x=-3.3+.18*i;
- line(yard,i%2?rust:black,[[x+1,1.2,0],[x,.28,.4],[x-.7,.04,1+i*.24],[x+.52,.05,2+i*.25]],.035+i*.007)
-}
-for(let i=0;i<4;i++){
- const crate=group(yard,3.6+i*.65,.36,1.8-i*.72);crate.rotation.set(.12,i*.83,-.24);
- box(crate,basalt,0,0,0,1,.88,.87);
- for(const side of [-1,1])box(crate,brass,side*.32,0,0,.1,.93,.94)
-}
-const rotor=group(yard,-1,1.54,0);rotor.rotation.set(.17,-.44,-.19);
-part(rotor,drum,basalt,0,0,-1,1.76,2,1.76).rotation.x=Math.PI/2;
-rim(rotor,rust,0,0,0,1.75,.24);rim(rotor,brass,0,0,.2,1.7,.06);
-for(let i=0;i<13;i++){
- let a=i*.438;box(rotor,i%4?bone:rust,cos(a),sin(a),.18,1.17,.23,.26).rotation.set(.3,0,a+.34,'ZXY')
-}
-part(rotor,ball,black,0,0,.23,.64,.64,.36);rim(rotor,brass,0,0,.53,.43,.065);
-for(let i=0;i<3;i++){
- let y=3.5+i*.19;
- line(yard,i===1?brass:basalt,[[-2,2,-1],[-1,y,-1],[2,y+.6,-2],[3,.3,-1]],.12);
-}
-box(yard,brass,1.9,1,-.7,2.45,1.9,1.9).rotation.z=-.19;
-for(let i=0;i<6;i++)box(yard,black,1.46+i*.23,1.15-i*.045,.3,.11,.84,.1);
-for(const root of [yard,tower,vault]){
- for(let i=0;i<(root===yard?32:10);i++){
- const x=(i%2?1:-1)*(1.6+rand()*5),z=rand()*6-1;
- const junk=part(root,[unit,drum,unit][i%3],[brass,black,rust,bone][i%4],x,.07,z,.11+rand()*.43,.1+rand()*.3,.16+rand()*.63);
- junk.rotation.set(rand(),rand()*6,rand());shadow(root.position.x+x,root.position.z+z,.44)
- }
-}
-// A dish constructed from nested feed rings and a concave lathed reflector.
-box(tower,basalt,0,.52,0,2.7,1.12,2);
-box(tower,brass,0,1.08,0,2.83,.14,2.1);
-part(tower,drum,bone,0,2,0,.29,2.55,.29);
-for(const s of [-1,1])box(tower,rust,s*.61,1.92,0,.19,2.83,.21).rotation.z=s*.41;
-const dish=group(tower,0,3.18,0);dish.rotation.set(1.05,-.47,0,'YXZ');
-const shell=bone.clone();shell.side=T.DoubleSide;
-part(dish,new T.LatheGeometry(Array.from({length:15},(_,i)=>new T.Vector2(i*.15,i*i*.0036)),48),shell,0,0,0);
-rim(dish,brass,0,.706,0,2.1,.066).rotation.x=Math.PI/2;
-for(let i=0;i<3;i++){let a=i*2.094;line(dish,black,[[cos(a)*2,.7,sin(a)*2],[cos(a),1.25,sin(a)],[0,1.73,0]],.035)}
-const beacon=part(dish,ball,hot,0,1.74,0,.15,.18,.15);
-const consoleBox=group(tower,1.67,0,3.2);consoleBox.rotation.y=-.28;
-box(consoleBox,black,0,.6,0,.55,1.22,.51);box(consoleBox,brass,0,1.33,0,1.2,.91,.42);
-box(consoleBox,black,0,1.33,.22,1.04,.72,.05);
-for(let i=0;i<7;i++)box(consoleBox,ice,(i-3)*.12,1.36,.25,.055,.14+.29*Math.abs(sin(i*2)),.02);
-line(tower,black,[[1.65,.35,3.1],[1.51,.05,2],[.66,.07,1.5],[.92,.55,1]],.072);
-// Small irregular, mineral-lined pool. The WebGL path remains live until GPU setup succeeds.
-const pebble=new T.DodecahedronGeometry(.5);
-for(let j=0;j<58;j++){
- const a=j*6.283/58,r=1+.045*sin(a*5);
- const rock=part(spring,pebble,j%3?basalt:bone,4*r*cos(a),.04,2.74*r*sin(a),.81,.27+rand()*.58,.78);
- rock.rotation.set(.32*sin(a*3),a,.23*cos(a*9));shadow(45+rock.position.x,44+rock.position.z,.55)
-}
-for(let i=0;i<19;i++){
- const a=rand()*3.14,h=.42+rand()**2*2;
- part(spring,new T.ConeGeometry(.23,h,5),i%3?bone:brass,4*cos(a),h*.42,-2.9*sin(a)).rotation.z=rand()-.5
-}
-const fluid=new T.ShaderMaterial({uniforms,vertexShader:`varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:`varying vec2 q;uniform float t;
+}`,
+          }),
+        );
+        ground.receiveShadow = true;
+        scene.add(ground);
+        scene.fog = new T.FogExp2(0xe7a77e, 0.012);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = T.PCFSoftShadowMap;
+        renderer.shadowMap.autoUpdate = false;
+        const light = new T.DirectionalLight(0xffd39b, 3.15),
+          sunDir = new T.Vector3(0.56, 0.245, -1).normalize();
+        light.castShadow = true;
+        light.shadow.mapSize.set(2048, 2048);
+        Object.assign(light.shadow.camera, {
+          left: -31,
+          right: 31,
+          bottom: -24,
+          top: 24,
+          near: 1,
+          far: 162,
+        });
+        light.shadow.camera.updateProjectionMatrix();
+        light.shadow.bias = -0.00024;
+        light.shadow.normalBias = 0.025;
+        scene.add(light, light.target, new T.HemisphereLight(0xfff4e8, 0xd9845d, 0.85));
+        // A sky probe matching the local sun, sand and horizon gives metal a warm reflected edge.
+        const probe = document.createElement("canvas");
+        probe.width = 512;
+        probe.height = 256;
+        const pc = probe.getContext("2d"),
+          grad = pc.createLinearGradient(0, 0, 0, 256);
+        for (const [stop, c] of [
+          [0, "#27425c"],
+          [0.28, "#7c9da9"],
+          [0.49, "#ffce91"],
+          [0.51, "#b07e5b"],
+          [1, "#503327"],
+        ])
+          grad.addColorStop(stop, c);
+        pc.fillStyle = grad;
+        pc.fillRect(0, 0, 512, 256);
+        const env = new T.CanvasTexture(probe);
+        env.mapping = T.EquirectangularReflectionMapping;
+        env.colorSpace = T.SRGBColorSpace;
+        scene.environment = env;
+        let shadowTime = -2;
+        function refreshLighting(t) {
+          const moving =
+            !!flight ||
+            rover.visible ||
+            (active === 5 && spin > 0.01) ||
+            (active === 6 && Math.abs(dish.rotation.y - (complete ? 0.42 : -0.47)) > 0.002);
+          if (t - shadowTime > (moving ? 0.075 : 0.5) || shadowTime < 0) {
+            light.target.position.copy(cam.position);
+            light.target.position.y = 5;
+            light.position.copy(light.target.position).addScaledVector(sunDir, 80);
+            renderer.shadowMap.needsUpdate = true;
+            shadowTime = t;
+          }
+        }
+        const stops = [
+          ["Amber Shelf", 0, 0, 0],
+          ["Salt Basin", -35, -23, -1.18],
+          ["Stormfront", 36, 16, 2.06],
+          ["Eastern Rim", 6, 43, -0.37],
+          ...sites,
+        ];
+        // Irregular mineral fragments with fissures and oxidized surfaces.
+        const basaltShape = new T.IcosahedronGeometry(1, 1),
+          stonePos = basaltShape.attributes.position;
+        for (let i = 0; i < stonePos.count; i++) {
+          const x = stonePos.getX(i),
+            y = stonePos.getY(i),
+            z = stonePos.getZ(i);
+          const s = 0.84 + 0.32 * n(x * 7 + y * 2, z * 8 + y * 5);
+          stonePos.setXYZ(i, s * x + 0.2 * y, s * y, s * z);
+        }
+        basaltShape.computeVertexNormals();
+        const stoneMat = new T.MeshStandardMaterial({ roughness: 0.93, envMapIntensity: 0.5 });
+        const granite = patinaTexture();
+        function patinaTexture() {
+          const c = document.createElement("canvas");
+          c.width = c.height = 256;
+          const cx = c.getContext("2d"),
+            data = cx.createImageData(256, 256);
+          for (let i = 0; i < 65536; i++) {
+            const u = i % 256,
+              w = i >> 8;
+            const val =
+              70 + 80 * n(u * 0.04, w * 0.17) + 45 * n(u * 0.19, w * 0.41) + 59 * noiseTable[i];
+            data.data.set([val, val, val, 255], 4 * i);
+          }
+          cx.putImageData(data, 0, 0);
+          return new T.CanvasTexture(c);
+        }
+        stoneMat.map = granite;
+        stoneMat.bumpMap = granite;
+        stoneMat.bumpScale = 0.07;
+        const dummy = new T.Object3D(),
+          rocks = new T.InstancedMesh(basaltShape, stoneMat, 3800);
+        for (let i = 0; i < rocks.count; i++) {
+          let x = rand() * 160 - 80,
+            z = rand() * 160 - 80,
+            r = 0.05 + rand() ** 5 * 1.14;
+          if (clearSite(x, z) || stops.some(([, a, b]) => Math.hypot(x - a, z - b) < 4)) r *= 0.16;
+          shadow(x, z, r);
+          dummy.position.set(x, height(x, z) - r * 0.13, z);
+          dummy.rotation.set(rand() * 0.4, rand() * 6, rand() * 0.45);
+          dummy.scale.set(r, r * (0.24 + rand() * 0.5), r * 0.75);
+          dummy.updateMatrix();
+          rocks.setMatrixAt(i, dummy.matrix);
+          rocks.setColorAt(i, new T.Color(0xb18465).multiplyScalar(0.38 + rand()));
+        }
+        scene.add(rocks);
+        const flora = [],
+          leaf = new T.PlaneGeometry(1, 1, 3, 10),
+          lp = leaf.attributes.position;
+        for (let i = 0; i < lp.count; i++) {
+          let y = lp.getY(i) + 0.5,
+            x = lp.getX(i);
+          lp.setXYZ(i, x * 0.31 * Math.pow(sin(y * Math.PI), 0.65), y, y * y * 0.51 + x * x * 0.13);
+        }
+        leaf.computeVertexNormals();
+        const colors = [];
+        for (let i = 0; i < lp.count; i++) {
+          let y = lp.getY(i);
+          colors.push(
+            ...new T.Color(0x082937)
+              .lerp(new T.Color(0x389f90), y * y)
+              .lerp(new T.Color(0xffde88), y ** 12)
+              .toArray(),
+          );
+        }
+        leaf.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+        const blades = new T.InstancedMesh(
+          leaf,
+          new T.MeshStandardMaterial({ roughness: 0.5, vertexColors: true, side: T.DoubleSide }),
+          9 * 184,
+        );
+        scene.add(blades);
+        blades.frustumCulled = false;
+        for (const [, x, z, a] of stops)
+          for (let j = 0; j < 23; j++) {
+            let angle = a + (j == 0 ? -0.72 : j == 1 ? 0.83 : rand() * 6.28),
+              r = j < 2 ? 4.8 : 6 + rand() * 21,
+              X = x + sin(angle) * r,
+              Z = z - cos(angle) * r;
+            if (!clearSite(X, Z)) flora.push([X, height(X, Z), Z, j < 2 ? 1.74 : 0.6 + rand() * 2]);
+          }
+        blades.count = flora.length * 9;
+        flora.forEach(([x, y, z, r]) => shadow(x, z, r * 0.65));
+        shade.needsUpdate = true;
+        const wings = new T.PlaneGeometry(2, 1, 28, 6),
+          wp = wings.attributes.position,
+          orig = wp.array.slice(),
+          flock = [];
+        const stripes = [];
+        for (let i = 0; i < wp.count; i++) {
+          const u = Math.abs(orig[i * 3]),
+            v = orig[i * 3 + 1];
+          const tint = new T.Color(0x183441).lerp(
+            new T.Color(0x499392),
+            0.26 + 0.38 * Math.cos(u * 17 + v * 2) ** 4,
+          );
+          if (v > 0.39 || u > 0.93) tint.set(0xf3a459);
+          stripes.push(...tint.toArray());
+        }
+        wings.setAttribute("color", new T.Float32BufferAttribute(stripes, 3));
+        const velvet = new T.MeshStandardMaterial({
+          vertexColors: true,
+          side: T.DoubleSide,
+          roughness: 0.43,
+        });
+        for (let i = 0; i < 12; i++) {
+          let ray = new T.Mesh(wings.clone(), velvet);
+          ray.scale.setScalar(0.57 + rand() * 0.9);
+          flock.push(ray);
+          scene.add(ray);
+        }
+        const motes = new T.BufferGeometry();
+        motes.setAttribute(
+          "position",
+          new T.Float32BufferAttribute(
+            Array.from({ length: 6000 }, (_, i) => (i % 3 == 1 ? rand() * 14 : rand() * 135 - 67)),
+            3,
+          ),
+        );
+        const dust = new T.Points(
+          motes,
+          new T.PointsMaterial({ size: 0.034, color: 0xffdfa4, transparent: true, opacity: 0.57 }),
+        );
+        scene.add(dust);
+        // Reuse shapes and weathered materials throughout the abandoned installations.
+        const unit = new T.BoxGeometry(1, 1, 1, 6, 6, 6),
+          drum = new T.CylinderGeometry(1, 1, 1, 24),
+          ball = new T.SphereGeometry(1, 20, 14);
+        // Rounded panel edges catch the low sunlight.
+        const vertex = new T.Vector3(),
+          edge = new T.Vector3();
+        for (let i = 0; i < unit.attributes.position.count; i++) {
+          vertex.fromBufferAttribute(unit.attributes.position, i);
+          edge.copy(vertex).clampScalar(-0.46, 0.46);
+          vertex.sub(edge).normalize();
+          unit.attributes.normal.setXYZ(i, ...vertex);
+          vertex.multiplyScalar(0.04).add(edge);
+          unit.attributes.position.setXYZ(i, ...vertex);
+        }
+        const patina = document.createElement("canvas");
+        patina.width = patina.height = 256;
+        const paint = patina.getContext("2d");
+        paint.fillStyle = "#eceae4";
+        paint.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 8500; i++) {
+          paint.fillStyle = i % 6 ? "#34251b24" : "#90442133";
+          paint.fillRect(rand() * 256, rand() * 256, rand() * 2, rand() ** 5 * 19 + 1);
+        }
+        const wear = new T.CanvasTexture(patina);
+        wear.colorSpace = T.SRGBColorSpace;
+        function alloy(color, metalness = 0.4) {
+          return new T.MeshStandardMaterial({
+            color,
+            metalness,
+            roughness: 0.56,
+            map: wear,
+            roughnessMap: granite,
+            bumpMap: granite,
+            bumpScale: 0.008,
+            envMapIntensity: 0.94,
+          });
+        }
+        const basalt = alloy(0x42545a),
+          brass = alloy(0xe5954d),
+          bone = alloy(0xddd1b1),
+          rust = alloy(0x9e4730),
+          black = alloy(0x202a31, 0.17),
+          ice = new T.MeshBasicMaterial({ color: 0x8effe6 }),
+          hot = new T.MeshBasicMaterial({ color: 0xffb74a });
+        function group(parent, x, y, z) {
+          const g = new T.Group();
+          g.position.set(x, y, z);
+          parent.add(g);
+          return g;
+        }
+        function part(parent, geo, mat, x, y, z, w = 1, h = 1, d = 1) {
+          const m = new T.Mesh(geo, mat);
+          m.position.set(x, y, z);
+          m.scale.set(w, h, d);
+          parent.add(m);
+          return m;
+        }
+        const box = (p, m, ...a) => part(p, unit, m, ...a);
+        function rim(p, m, x, y, z, r, th, start = 0, arc = Math.PI * 2) {
+          const ring = part(p, new T.TorusGeometry(r, th, 8, 64, arc), m, x, y, z);
+          ring.rotation.z = start;
+          return ring;
+        }
+        function line(p, m, points, r = 0.045) {
+          return part(
+            p,
+            new T.TubeGeometry(new T.CatmullRomCurve3(points.map((a) => new T.Vector3(...a))), 22, r, 7),
+            m,
+            0,
+            0,
+            0,
+          );
+        }
+        const roots = sites.map(([, x, z]) => {
+          shadow(x, z - 8, 3);
+          return group(scene, x, 4, z - 8);
+        });
+        const [vault, yard, tower, spring] = roots;
+        // Fasteners, reinforcement belts and ceramic insulators.
+        function studs(parent, r, z, count) {
+          for (let i = 0; i < count; i++) {
+            const angle = (i * 2 * Math.PI) / count;
+            part(
+              parent,
+              drum,
+              black,
+              r * cos(angle),
+              r * sin(angle),
+              z,
+              0.052,
+              0.065,
+              0.052,
+            ).rotation.x = Math.PI / 2;
+          }
+        }
+        const arch = group(vault, 0, 2.38, 0);
+        arch.rotation.set(0.08, 0.38, -0.18);
+        rim(arch, basalt, 0, 0, 0, 2.72, 0.39, -1.25, 5.48);
+        rim(arch, brass, 0, 0, 0.32, 2.72, 0.065, -1.25, 5.48);
+        rim(arch, ice, 0, 0, 0, 2.29, 0.022, 0.3, 3.8);
+        for (let i = 0; i < 25; i++) {
+          const a = i * 0.22 - 1.23;
+          box(arch, i % 4 ? bone : brass, 2.74 * cos(a), 2.74 * sin(a), 0, 0.86, 0.41, 0.9).rotation.z =
+            a;
+          box(
+            arch,
+            i % 4 ? basalt : ice,
+            2.8 * cos(a),
+            2.8 * sin(a),
+            0.46,
+            0.42,
+            0.056,
+            0.05,
+          ).rotation.z = a;
+        }
+        for (const side of [-1, 1]) {
+          const foot = group(vault, side * 1.11, 0.19, -0.18);
+          foot.rotation.y = 0.38;
+          box(foot, basalt, 0, 0, 0, 1.52, 0.49, 1.46);
+          box(foot, brass, 0, 0.26, 0, 1.3, 0.06, 1.16);
+        }
+        for (let i = 0; i < 9; i++) {
+          const x = (i % 2 ? 1 : -1) * (3.8 + i * 0.57),
+            z = rand() * 6 - 3,
+            h = 1 + rand() * 3;
+          const relic = group(vault, x, 0, z);
+          relic.rotation.z = rand() * 0.6 - 0.3;
+          box(relic, basalt, 0, h * 0.45, 0, 0.83, h, 0.72);
+          box(relic, brass, 0, h * 0.8, 0, 0.94, 0.11, 0.82);
+          for (let j = 0; j < 3; j++)
+            box(relic, ice, 0, h * 0.64 - j * 0.18, 0.37, 0.12 + j * 0.07, 0.043, 0.03);
+          shadow(x - 47, z + 11, 1);
+        }
+        // A toppled mineral harvester with a fractured turbine and a collapsed boom.
+        for (let i = 0; i < 5; i++) {
+          const x = -3.3 + 0.18 * i;
+          line(
+            yard,
+            i % 2 ? rust : black,
+            [
+              [x + 1, 1.2, 0],
+              [x, 0.28, 0.4],
+              [x - 0.7, 0.04, 1 + i * 0.24],
+              [x + 0.52, 0.05, 2 + i * 0.25],
+            ],
+            0.035 + i * 0.007,
+          );
+        }
+        for (let i = 0; i < 4; i++) {
+          const crate = group(yard, 3.6 + i * 0.65, 0.36, 1.8 - i * 0.72);
+          crate.rotation.set(0.12, i * 0.83, -0.24);
+          box(crate, basalt, 0, 0, 0, 1, 0.88, 0.87);
+          for (const side of [-1, 1]) box(crate, brass, side * 0.32, 0, 0, 0.1, 0.93, 0.94);
+        }
+        const rotor = group(yard, -1, 1.54, 0);
+        rotor.rotation.set(0.17, -0.44, -0.19);
+        part(rotor, drum, basalt, 0, 0, -1, 1.76, 2, 1.76).rotation.x = Math.PI / 2;
+        rim(rotor, rust, 0, 0, 0, 1.75, 0.24);
+        rim(rotor, brass, 0, 0, 0.2, 1.7, 0.06);
+        studs(rotor, 1.78, 0.245, 24);
+        for (let k = 0; k < 4; k++)
+          rim(rotor, k % 2 ? brass : black, 0, 0, -0.42 - k * 0.46, 1.76, 0.058);
+        const fan = group(rotor, 0, 0, 0);
+        for (let i = 0; i < 13; i++) {
+          let a = i * 0.438;
+          box(fan, i % 4 ? bone : rust, cos(a), sin(a), 0.18, 1.17, 0.23, 0.26).rotation.set(
+            0.3,
+            0,
+            a + 0.34,
+            "ZXY",
+          );
+        }
+        part(rotor, ball, black, 0, 0, 0.23, 0.64, 0.64, 0.36);
+        rim(rotor, brass, 0, 0, 0.53, 0.43, 0.065);
+        for (let i = 0; i < 3; i++) {
+          let y = 3.5 + i * 0.19;
+          line(
+            yard,
+            i === 1 ? brass : basalt,
+            [
+              [-2, 2, -1],
+              [-1, y, -1],
+              [2, y + 0.6, -2],
+              [3, 0.3, -1],
+            ],
+            0.12,
+          );
+        }
+        box(yard, brass, 1.9, 1, -0.7, 2.45, 1.9, 1.9).rotation.z = -0.19;
+        for (let i = 0; i < 6; i++)
+          box(yard, black, 1.46 + i * 0.23, 1.15 - i * 0.045, 0.3, 0.11, 0.84, 0.1);
+        for (const root of [yard, tower, vault]) {
+          for (let i = 0; i < (root === yard ? 32 : 10); i++) {
+            const x = (i % 2 ? 1 : -1) * (1.6 + rand() * 5),
+              z = rand() * 6 - 1;
+            const junk = part(
+              root,
+              [unit, drum, unit][i % 3],
+              [brass, black, rust, bone][i % 4],
+              x,
+              0.07,
+              z,
+              0.11 + rand() * 0.43,
+              0.1 + rand() * 0.3,
+              0.16 + rand() * 0.63,
+            );
+            junk.rotation.set(rand(), rand() * 6, rand());
+            shadow(root.position.x + x, root.position.z + z, 0.44);
+          }
+        }
+        // A dish constructed from nested feed rings and a concave lathed reflector.
+        box(tower, basalt, 0, 0.52, 0, 2.7, 1.12, 2);
+        box(tower, brass, 0, 1.08, 0, 2.83, 0.14, 2.1);
+        part(tower, drum, bone, 0, 2, 0, 0.29, 2.55, 0.29);
+        for (const s of [-1, 1])
+          box(tower, rust, s * 0.61, 1.92, 0, 0.19, 2.83, 0.21).rotation.z = s * 0.41;
+        for (let i = 0; i < 5; i++)
+          part(tower, drum, i % 2 ? brass : black, 0, 1.47 + i * 0.26, 0, 0.36, 0.12, 0.36);
+        for (let i = 0; i < 10; i++) box(tower, black, (i - 4.5) * 0.21, 0.62, 1.02, 0.12, 0.47, 0.06);
+        const dish = group(tower, 0, 3.18, 0);
+        dish.rotation.set(1.05, -0.47, 0, "YXZ");
+        const shell = bone.clone();
+        shell.side = T.DoubleSide;
+        part(
+          dish,
+          new T.LatheGeometry(
+            Array.from({ length: 15 }, (_, i) => new T.Vector2(i * 0.15, i * i * 0.0036)),
+            48,
+          ),
+          shell,
+          0,
+          0,
+          0,
+        );
+        rim(dish, brass, 0, 0.706, 0, 2.1, 0.066).rotation.x = Math.PI / 2;
+        for (let i = 0; i < 3; i++) {
+          let a = i * 2.094;
+          line(
+            dish,
+            black,
+            [
+              [cos(a) * 2, 0.7, sin(a) * 2],
+              [cos(a), 1.25, sin(a)],
+              [0, 1.73, 0],
+            ],
+            0.035,
+          );
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI) / 6;
+          line(
+            dish,
+            basalt,
+            [
+              [0, 0.01, 0],
+              [0.7, 0.09, 0.0],
+              [1.38, 0.315, 0],
+              [2.1, 0.71, 0],
+            ],
+            0.018,
+          ).rotation.y = a;
+        }
+        const beacon = part(dish, ball, hot, 0, 1.74, 0, 0.15, 0.18, 0.15);
+        const consoleBox = group(tower, 1.67, 0, 3.2);
+        consoleBox.rotation.y = -0.28;
+        box(consoleBox, black, 0, 0.6, 0, 0.55, 1.22, 0.51);
+        box(consoleBox, brass, 0, 1.33, 0, 1.2, 0.91, 0.42);
+        box(consoleBox, black, 0, 1.33, 0.22, 1.04, 0.72, 0.05);
+        for (let i = 0; i < 7; i++)
+          box(
+            consoleBox,
+            ice,
+            (i - 3) * 0.12,
+            1.36,
+            0.25,
+            0.055,
+            0.14 + 0.29 * Math.abs(sin(i * 2)),
+            0.02,
+          );
+        line(
+          tower,
+          black,
+          [
+            [1.65, 0.35, 3.1],
+            [1.51, 0.05, 2],
+            [0.66, 0.07, 1.5],
+            [0.92, 0.55, 1],
+          ],
+          0.072,
+        );
+        // Small irregular, mineral-lined pool. The WebGL path remains live until GPU setup succeeds.
+        const pebble = basaltShape.clone().scale(0.5, 0.5, 0.5);
+        for (let j = 0; j < 58; j++) {
+          const a = (j * 6.283) / 58,
+            r = 1 + 0.045 * sin(a * 5);
+          const rock = part(
+            spring,
+            pebble,
+            j % 3 ? stoneMat : basalt,
+            4 * r * cos(a),
+            0.04,
+            2.74 * r * sin(a),
+            0.81,
+            0.27 + rand() * 0.58,
+            0.78,
+          );
+          rock.rotation.set(0.32 * sin(a * 3), a, 0.23 * cos(a * 9));
+          shadow(45 + rock.position.x, 44 + rock.position.z, 0.55);
+        }
+        for (let i = 0; i < 19; i++) {
+          const a = rand() * 3.14,
+            h = 0.42 + rand() ** 2 * 2;
+          part(
+            spring,
+            new T.ConeGeometry(0.23, h, 5),
+            i % 3 ? bone : brass,
+            4 * cos(a),
+            h * 0.42,
+            -2.9 * sin(a),
+          ).rotation.z = rand() - 0.5;
+        }
+        const fluid = new T.ShaderMaterial({
+          uniforms,
+          vertexShader: `varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+          fragmentShader: `varying vec2 q;uniform float t;
 void main(){vec2 p=q*2.-1.;float w=sin(23.*p.y+3.*sin(7.*p.x+t)+t)+cos(18.*length(p)-t*1.5);
 vec3 c=mix(vec3(.21,.07,.4),vec3(.17,.94,.91),smoothstep(.58,1.06,length(p)+.055*w));
-gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`});
-const vapour=group(spring,0,0,0);
-const bubbles=Array.from({length:22},(_,i)=>part(vapour,ball,i%2?ice:bone,rand()*4-2,0,rand()*2-1));
-const lake=part(spring,new T.CircleGeometry(1,96),fluid,0,.11,0,4.03,2.8,1);lake.rotation.x=-Math.PI/2;
-let updateWater=()=>{};
-async function enableWater(){
- if(!navigator.gpu)return;
- const adapter=await navigator.gpu.requestAdapter();if(!adapter)return;
- const dev=await adapter.requestDevice(),surface=document.createElement('canvas');surface.width=512;surface.height=320;
- const gpu=surface.getContext('webgpu'),format=navigator.gpu.getPreferredCanvasFormat();
- gpu.configure({device:dev,format,alphaMode:'opaque'});
- const shader=dev.createShaderModule({code:`
+gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
+        });
+        const vapour = group(spring, 0, 0, 0);
+        const bubbles = Array.from({ length: 22 }, (_, i) =>
+          part(vapour, ball, i % 2 ? ice : bone, rand() * 4 - 2, 0, rand() * 2 - 1),
+        );
+        const lake = part(spring, new T.CircleGeometry(1, 96), fluid, 0, 0.11, 0, 4.03, 2.8, 1);
+        lake.rotation.x = -Math.PI / 2;
+        let updateWater = () => {};
+        async function enableWater() {
+          if (!navigator.gpu) return;
+          const adapter = await navigator.gpu.requestAdapter();
+          if (!adapter) return;
+          const dev = await adapter.requestDevice(),
+            surface = document.createElement("canvas");
+          surface.width = 512;
+          surface.height = 320;
+          const gpu = surface.getContext("webgpu"),
+            format = navigator.gpu.getPreferredCanvasFormat();
+          gpu.configure({ device: dev, format, alphaMode: "opaque" });
+          const shader = dev.createShaderModule({
+            code: `
  @group(0) @binding(0) var<uniform> t:f32;
  @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  let xy=vec2f(f32((i<<1u)&2u),f32(i&2u));return vec4f(xy*2.-1.,0.,1.);}
@@ -324,238 +1257,941 @@ async function enableWater(){
  let w=sin(54.*q.y+t+3.*sin(q.x*13.-t*.5))+cos(25.*length(q)-t*1.5);
  let color=mix(vec3f(.18,.045,.32),vec3f(.23,.92,.87),smoothstep(.54,1.05,r+.06*w));
  let caustic=pow(abs(w)*.5,5.)+pow(1.-abs(sin(21.*length(q)+t)),8.)*.4;
- return vec4f(color+vec3f(.55,.42,.64)*caustic+.19*(1.-p.y),1.);}`});
- const pipe=await dev.createRenderPipelineAsync({layout:'auto',vertex:{module:shader,entryPoint:'vs'},fragment:{module:shader,entryPoint:'fs',targets:[{format}]}});
- const u=dev.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
- const bind=dev.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:u}}]});
- const tex=new T.CanvasTexture(surface);tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;tex.minFilter=T.LinearFilter;
- const material=new T.MeshBasicMaterial({map:tex});let last=-1;
- function fallback(){lake.material=fluid;updateWater=()=>{};tex.dispose();material.dispose()}
- dev.lost.then(fallback);dev.onuncapturederror=fallback;
- updateWater=t=>{
- if(t-last<.05||cam.position.distanceTo(spring.position)>28)return;last=t;
- try{
- dev.queue.writeBuffer(u,0,new Float32Array([t]));
- const enc=dev.createCommandEncoder(),pass=enc.beginRenderPass({colorAttachments:[{view:gpu.getCurrentTexture().createView(),clearValue:[0,0,0,1],loadOp:'clear',storeOp:'store'}]});
- pass.setPipeline(pipe);pass.setBindGroup(0,bind);pass.draw(3);pass.end();dev.queue.submit([enc.finish()]);
- tex.needsUpdate=true;lake.material=material
- }catch{fallback()}
- }
-}
-enableWater().catch(()=>{});
-// Consolidate repeated static parts by geometry and surface within each site.
-for(const root of roots){
- root.updateMatrixWorld(true);
- const local=root.matrixWorld.clone().invert(),sets=new Map();
- root.traverse(m=>{
- if(!m.isMesh||m===beacon||m===lake||m.parent===vapour)return;
- const key=m.geometry.uuid+m.material.uuid;
- if(!sets.has(key))sets.set(key,[]);
- sets.get(key).push(m)
- });
- for(const items of sets.values()){
- if(items.length<3)continue;
- const batch=new T.InstancedMesh(items[0].geometry,items[0].material,items.length);
- items.forEach((piece,i)=>{batch.setMatrixAt(i,new T.Matrix4().multiplyMatrices(local,piece.matrixWorld));piece.removeFromParent()});
- root.add(batch)
- }
-}
-const rover=group(scene,0,0,0);rover.visible=false;
-box(rover,bone,0,.51,0,1.48,.41,.84);box(rover,brass,0,.73,0,1.16,.12,.87);
-box(rover,black,.33,1,0,.085,.63,.08);box(rover,basalt,.33,1.3,0,.47,.28,.32);
-for(const side of [-1,1]){
- for(let i=-1;i<=1;i++)part(rover,drum,black,i*.61,.26,side*.48,.26,.19,.26).rotation.x=1.57;
- box(rover,ice,.35,1.3,side*.17,.29,.1,.025)
-}
-let nextCheck=24,appearance=null,seen=false,elapsed=0;
-function updateRover(dt){
- if(document.hidden||relay.open)return;
- elapsed+=dt;
- if(elapsed>=nextCheck){
- nextCheck=elapsed+45;
- if(!seen&&!flight&&active!==3&&active!==7&&Math.random()<.1)appearance={time:elapsed,angle:yaw}
- }
- if(!appearance){rover.visible=false;return}
- const u=(elapsed-appearance.time)/14;
- if(u>=1||flight){appearance=null;rover.visible=false;return}
- const a=appearance.angle,offset=(u-.5)*11,x=cam.position.x+sin(a)*5.7+cos(a)*offset,z=cam.position.z-cos(a)*5.7+sin(a)*offset;
- rover.position.set(x,height(x,z)+.05,z);rover.rotation.y=-a;
- rover.scale.setScalar(.82*smooth(Math.min(1,u*10,(1-u)*10)));rover.visible=true
-}
-let yaw=0,pitch=.1,zoom=65,flight,active=0,drag,previous=0;
-cam.rotation.order='YXZ';cam.position.set(0,height(0,0)+2.2,0);
-function travel(i){
- const [name,x,z,a]=stops[i];if(active!==i){order=null;complete=false;beacon.material=hot}
- active=i;flight={x:cam.position.x,z:cam.position.z,y:cam.position.y,yaw,pitch,delta:Math.atan2(sin(a-yaw),cos(a-yaw)),start:performance.now(),duration:Math.max(1800,Math.hypot(x-cam.position.x,z-cam.position.z)*52)};
- drag=null;$('#places').childNodes.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));$('h1').textContent=name;zoom=65;place();strip.children[i].scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'})
-}
-stops.forEach(([name],i)=>{let b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',i===0);b.onclick=()=>travel(i);$('#places').append(b)});
-canvas.onpointerdown=e=>{if(!flight&&e.button===0){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch,0]}};
-canvas.onpointermove=e=>{if(drag){drag[4]=Math.max(drag[4],Math.hypot(e.clientX-drag[0],e.clientY-drag[1]));yaw=drag[2]-(e.clientX-drag[0])*.004;pitch=drag[3]+(e.clientY-drag[1])*.004}};
-canvas.onlostpointercapture=()=>drag=null;
-canvas.onwheel=e=>zoom=T.MathUtils.clamp(zoom+e.deltaY*.02,38,85);
-const panel=$('aside');
-function audioPanel(open){panel.hidden=!open;$('#mix').setAttribute('aria-expanded',open)}
-$('#mix').onclick=()=>audioPanel(panel.hidden);
-$('#hide').onclick=()=>{audioPanel(false);$('#ui').hidden=true;$('#show').hidden=false};
-$('#show').onclick=()=>{$('#ui').hidden=false;$('#show').hidden=true};
-addEventListener('keydown',e=>{
- if(relay.open)return;
- if(e.key==='Escape'){$('#show').click();audioPanel(false)}
- if(flight||e.target.tagName==='INPUT')return;
- if(e.key==='ArrowLeft')yaw-=.09;if(e.key==='ArrowRight')yaw+=.09;if(e.key==='ArrowUp')pitch+=.06;if(e.key==='ArrowDown')pitch-=.06;
-});
-let ac,air,pad,filter,pan,next=0,note=0;
-function volume(){if(!ac)return;air.gain.setTargetAtTime($('#wind').value/100,ac.currentTime,.05);pad.gain.setTargetAtTime($('#music').value/100,ac.currentTime,.05)}
-$('#wind').oninput=$('#music').oninput=volume;
-function initAudio(){
- ac=new AudioContext();air=ac.createGain();pad=ac.createGain();pan=ac.createStereoPanner();pan.connect(air);air.connect(ac.destination);pad.connect(ac.destination);
- const buf=ac.createBuffer(1,ac.sampleRate*8,ac.sampleRate),data=buf.getChannelData(0);
- for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
- const source=ac.createBufferSource();source.buffer=buf;source.loop=true;filter=ac.createBiquadFilter();filter.type='lowpass';source.connect(filter).connect(pan);source.start();volume()
-}
-function tone(bus,f,end,duration,level){
- let osc=ac.createOscillator(),gain=ac.createGain(),s=ac.currentTime;
- osc.frequency.value=f;osc.frequency.exponentialRampToValueAtTime(end,s+duration);
- gain.gain.setValueAtTime(0,s);gain.gain.linearRampToValueAtTime(level,s+duration*.27);gain.gain.exponentialRampToValueAtTime(.0001,s+duration);
- osc.connect(gain).connect(bus);osc.start();osc.stop(s+duration)
-}
-$('#power').onclick=async()=>{
- if(!ac){initAudio();await ac.resume()}else if(ac.state==='running')await ac.suspend();else await ac.resume();
- $('#power').textContent=ac.state==='running'?'Mute audio':'Enable audio'
-};
-const relay=$('#relay'),board=$('#board'),svg=$('#board svg'),status=$('#status'),send=$('#send');
-let links=new Map(),selected,wireStart,medium,complete=false,order;
-function shuffle(a){for(let i=a.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function buildBoard(){
- medium=Math.random()<.5;complete=false;links.clear();selected=wireStart=null;send.hidden=true;board.hidden=false;
- const glyphs=['△','○','◇','□','✳'].slice(0,medium?5:3);
- order=shuffle([...glyphs]);if(order.join('')===glyphs.join(''))order.reverse();
- $('#mode').textContent='Relay 07  /  '+(medium?'Medium':'Easy');
- $('#task').textContent='Connect matching symbols across the panel. Drag a wire or click both sockets.'+(medium?' Follow the sequence below.':'');
- for(const side of ['left','right']){
- const parent=$('#'+side);parent.replaceChildren();
- for(const g of (side==='left'?glyphs:shuffle([...glyphs]))){
- const b=document.createElement('button');b.textContent=g;b.dataset.g=g;
- b.style.setProperty('--ink',medium?'#a9efe2':['#ffbf6b','#74dfdf','#c4a7ff'][glyphs.indexOf(g)]);
- b.setAttribute('aria-label',side+' '+g);b.onclick=e=>{if(e.detail===0)choose(b)};parent.append(b)
- }}
- if($('#left').textContent===$('#right').textContent)$('#right').append($('#right').firstChild);
- instructions();draw()
-}
-function instructions(){status.textContent=medium?'Next socket  '+order.slice(links.size).join('  →  '):'Contact the nearest station · Kepler 09'}
-function choose(b){
- if(!b||b.disabled)return;
- if(!selected||selected.parentNode===b.parentNode){selected=b;draw();return}
- const a=selected;selected=null;
- if(a.dataset.g!==b.dataset.g)status.textContent='Different symbols. Try the matching pair.';
- else if(medium&&a.dataset.g!==order[links.size])status.textContent='Connect '+order[links.size]+' first.  '+order.slice(links.size).join(' → ');
- else{
- links.set(a,b);a.disabled=b.disabled=true;a.className=b.className='done';instructions();
- if(ac?.state==='running')tone(pan,360+links.size*60,480+links.size*60,.28,.035);
- if(links.size===order.length){status.textContent='Circuit stable. Ready to transmit.';send.hidden=false}
- }draw()
-}
-function draw(end){
- svg.replaceChildren();const r=board.getBoundingClientRect();
- function point(b){let p=b.getBoundingClientRect();return [p.left+p.width/2-r.left,p.top+p.height/2-r.top]}
- function path(a,[x,y]){
- const [u,v]=point(a),mid=(u+x)*.5;
- const p=document.createElementNS('http://www.w3.org/2000/svg','path');
- p.setAttribute('d', 'M '+u+' '+v+' C '+mid+' '+v+' '+mid+' '+y+' '+x+' '+y);
- p.setAttribute('stroke',a.style.getPropertyValue('--ink'));p.setAttribute('stroke-width','4');p.setAttribute('fill','none');svg.append(p)
- }
- links.forEach((b,a)=>path(a,point(b)));
- board.querySelectorAll('button').forEach(b=>b.classList.toggle('on',selected===b));
- if(selected&&end)path(selected,[end.clientX-r.left,end.clientY-r.top])
-}
-board.onpointerdown=e=>{
- const b=e.target.closest('button');if(!b||b.disabled||e.button!==0)return;
- wireStart=b;board.setPointerCapture(e.pointerId);choose(b);if(b.disabled||!selected)wireStart=null
-};
-board.onpointermove=e=>{if(wireStart)draw(e)};
-board.onpointerup=e=>{if(wireStart){const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('#board button');if(b&&b!==wireStart)choose(b)}wireStart=null;draw()};
-board.onpointercancel=()=>{selected=wireStart=null;draw()};
-addEventListener('resize',()=>{if(relay.open)draw()});
-send.onclick=()=>{
- complete=true;beacon.material=ice;board.hidden=send.hidden=true;
- $('#task').textContent='Transmission received · Kepler Station 09';
- status.textContent='“Nobius relay, we hear you. Your signal is clear. We’ll keep a light on for you.”';
- $('#action').textContent='Read station reply';
- if(ac?.state==='running')tone(pan,392,784,1.6,.05)
-};
-function openRelay(){if(active!==6||flight)return;audioPanel(false);relay.showModal();if(!order)buildBoard();else draw()}
-$('#closeRelay').onclick=()=>relay.close();$('#action').onclick=openRelay;
-const cast=new T.Raycaster();
-function pick(e){
- if(flight||!drag||drag[4]>5)return;
- cast.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),cam);
- cast.far=14;
- const hit=cast.intersectObjects([...(rover.visible?[rover]:[]),...roots,rocks,blades],true)[0];
- if(!hit)return;
- let obj=hit.object;while(obj.parent&&obj.parent!==scene)obj=obj.parent;
- if(obj===rover&&rover.visible&&!seen){
- seen=true;$('#toast').hidden=false;setTimeout(()=>$('#toast').hidden=true,5100)
- }else if(obj===tower)openRelay()
-}
-canvas.onpointerup=pick;
-const notes=['A low shelf overlooking the mineral sea.','Salt ridges catch the last light.','Dust advances along the southern cliffs.','A high view over the basin.','The broken arch still carries a faint current.','A seized turbine lies among scattered hull plates.','Click the abandoned dish or open the relay.','An unidentified liquid shimmers beneath the mineral crust.'];
-function place(){
- $('#detail').textContent=notes[active];$('#action').hidden=active!==6||!!flight;
- $('#action').textContent=complete?'Read station reply':'Open relay  ›'
-}
-place();
-// Drag across the route strip, or click a destination.
-const strip=$('#places');let slide,block=false;
-strip.onpointerdown=e=>{slide=[e.clientX,strip.scrollLeft];block=false};
-strip.onpointermove=e=>{if(!slide)return;let dx=e.clientX-slide[0];if(Math.abs(dx)>7){block=true;strip.setPointerCapture(e.pointerId);strip.scrollLeft=slide[1]-dx}};
-strip.onpointerup=e=>{
- if(slide&&block&&Math.abs(e.clientX-slide[0])>50){
- const dx=slide[0]-e.clientX,steps=Math.min(stops.length-1,Math.max(1,Math.round(Math.abs(dx)/200)));
- travel((active+Math.sign(dx)*steps+stops.length)%stops.length)
- }
- slide=null
-};
-strip.onpointercancel=()=>slide=null;
-strip.addEventListener('click',e=>{if(block&&e.detail)e.stopPropagation()},true);
-function frame(now){
- if(relay.open){previous=now*.001;requestAnimationFrame(frame);return}
- let t=now*.001,dt=Math.min(.15,t-previous);previous=t;clock.value=t;flash.value=Math.pow(Math.max(0,sin(t*.53)),95)*(.65+.35*sin(28*t));
- if(flight){
- let f=flight,[,x,z]=stops[active],u=T.MathUtils.clamp((now-f.start)/f.duration,0,1),k=smooth(u),X=mix(f.x,x,k),Z=mix(f.z,z,k);
- cam.position.set(X,height(X,Z)+2.2+sin(Math.PI*k)*13+(active===3?16*k:0)+(f.y-height(f.x,f.z)-2.2)*(1-k),Z);
- yaw=f.yaw+f.delta*k;pitch=mix(f.pitch,active===3?-.09:active===7?-.22:active===5?-.05:.1,k)-.23*sin(k*Math.PI);if(u>=1){flight=null;place()}
- }
- pitch=T.MathUtils.clamp(pitch,-1.48,1.48);cam.rotation.set(pitch,-yaw,0);cam.fov=mix(cam.fov,zoom,1-Math.exp(-dt*8));cam.updateProjectionMatrix();sky.position.copy(cam.position);
- flora.forEach(([x,y,z,r],i)=>{
- let near=Math.max(0,1-Math.hypot(x-cam.position.x,z-cam.position.z)/10);
- dummy.position.set(x,y-.12,z);dummy.scale.setScalar(r);
- for(let j=0;j<9;j++){
- dummy.rotation.set(.06+j*.068+.29*near+.12*sin(t*1.5+i+j*.2),j*2.4+i,.08*sin(t+i),'YXZ');dummy.updateMatrix();blades.setMatrixAt(i*9+j,dummy.matrix)
- }});
- blades.instanceMatrix.needsUpdate=true;
- flock.forEach((ray,i)=>{
- const a=t*.114+i*.125,b=i%3*2.1,xx=sin(a)*24+b,zz=-19-cos(a)*14+b,near=Math.max(0,1-Math.hypot(xx-cam.position.x,zz-cam.position.z)/15);
- ray.position.set(xx,10+b*.68+sin(a*4+i)*.85+near*4,zz);ray.rotation.set(0,Math.atan2(cos(a)*24,sin(a)*14),.17*sin(a*2),'YXZ');
- const p=ray.geometry.attributes.position;
- for(let j=0;j<p.count;j++){
- let x=orig[j*3],v=orig[j*3+1],w=Math.abs(x);
- p.setXYZ(j,x,.44*w**1.55*sin(t*2.4+i-w*1.6)+.13*(1-w)*(1-4*v*v),v*(1-w**1.5)-.45*w-.75*Math.exp(-x*x*290)*Math.max(0,-v*2))
- }p.needsUpdate=true;ray.geometry.computeVertexNormals()
- });
- dust.position.x=sin(t*.14)*14;dust.position.y=sin(t*.36);
- if(ac?.state==='running'){
- let facing=(1+cos(yaw-2.06))*.5;
- pan.pan.setTargetAtTime(.8*sin(2.06-yaw),ac.currentTime,.1);
- filter.frequency.setTargetAtTime(290+130*sin(t*.63)+facing*450+flash.value*540,ac.currentTime,.14);
- if(ac.currentTime>=next){let f=[146.83,220,293.66,329.63,246.94,185,220,164.81][note%8];tone(pad,f,f*1.002,10,.092);tone(pad,f/2,f/2,9,.06);if(note%3===1)tone(pan,790,1280,.56,.024);next=ac.currentTime+3.25;note++}
- }
- roots.forEach(root=>root.visible=root.position.distanceTo(cam.position)<92);if(active===7)bubbles.forEach((drop,i)=>{
- const u=(t*.22+i*.618)%1;drop.position.y=.11+u*u*1.33;drop.scale.setScalar(.03*sin(Math.PI*u))
- });
- updateRover(dt);updateWater(t);renderer.render(scene,cam);requestAnimationFrame(frame)
-}
-frame(performance.now());msg.hidden=true;$('#ui').hidden=false
-}
-try{start()}catch(e){msg.textContent=window.THREE?'Nobius requires WebGL. Enable hardware acceleration and reload.':'Three.js could not load. Check your connection and reload.';console.error(e)}
-</script></body></html>
+ return vec4f(color+vec3f(.55,.42,.64)*caustic+.19*(1.-p.y),1.);}`,
+          });
+          const pipe = await dev.createRenderPipelineAsync({
+            layout: "auto",
+            vertex: { module: shader, entryPoint: "vs" },
+            fragment: { module: shader, entryPoint: "fs", targets: [{ format }] },
+          });
+          const u = dev.createBuffer({
+            size: 16,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+          });
+          const bind = dev.createBindGroup({
+            layout: pipe.getBindGroupLayout(0),
+            entries: [{ binding: 0, resource: { buffer: u } }],
+          });
+          const tex = new T.CanvasTexture(surface);
+          tex.colorSpace = T.SRGBColorSpace;
+          tex.generateMipmaps = false;
+          tex.minFilter = T.LinearFilter;
+          const material = new T.MeshBasicMaterial({ map: tex });
+          let last = -1;
+          function fallback() {
+            lake.material = fluid;
+            updateWater = () => {};
+            tex.dispose();
+            material.dispose();
+          }
+          dev.lost.then(fallback);
+          dev.onuncapturederror = fallback;
+          updateWater = (t) => {
+            if (t - last < 0.05 || cam.position.distanceTo(spring.position) > 28) return;
+            last = t;
+            try {
+              dev.queue.writeBuffer(u, 0, new Float32Array([t]));
+              const enc = dev.createCommandEncoder(),
+                pass = enc.beginRenderPass({
+                  colorAttachments: [
+                    {
+                      view: gpu.getCurrentTexture().createView(),
+                      clearValue: [0, 0, 0, 1],
+                      loadOp: "clear",
+                      storeOp: "store",
+                    },
+                  ],
+                });
+              pass.setPipeline(pipe);
+              pass.setBindGroup(0, bind);
+              pass.draw(3);
+              pass.end();
+              dev.queue.submit([enc.finish()]);
+              tex.needsUpdate = true;
+              lake.material = material;
+            } catch {
+              fallback();
+            }
+          };
+        }
+        enableWater().catch(() => {});
+        // Consolidate repeated static parts by geometry and surface within each site.
+        for (const root of roots) {
+          root.updateMatrixWorld(true);
+          const local = root.matrixWorld.clone().invert(),
+            sets = new Map();
+          root.traverse((m) => {
+            if (
+              !m.isMesh ||
+              m.parent === fan ||
+              m === beacon ||
+              m === lake ||
+              m.parent === dish ||
+              m.parent === vapour
+            )
+              return;
+            const key = m.geometry.uuid + m.material.uuid;
+            if (!sets.has(key)) sets.set(key, []);
+            sets.get(key).push(m);
+          });
+          for (const items of sets.values()) {
+            if (items.length < 3) continue;
+            const batch = new T.InstancedMesh(items[0].geometry, items[0].material, items.length);
+            items.forEach((piece, i) => {
+              batch.setMatrixAt(i, new T.Matrix4().multiplyMatrices(local, piece.matrixWorld));
+              piece.removeFromParent();
+            });
+            root.add(batch);
+          }
+        }
+        const rover = group(scene, 0, 0, 0);
+        rover.visible = false;
+        box(rover, bone, 0, 0.51, 0, 1.48, 0.41, 0.84);
+        box(rover, brass, 0, 0.73, 0, 1.16, 0.12, 0.87);
+        box(rover, black, 0.33, 1, 0, 0.085, 0.63, 0.08);
+        box(rover, basalt, 0.33, 1.3, 0, 0.47, 0.28, 0.32);
+        for (const side of [-1, 1]) {
+          for (let i = -1; i <= 1; i++)
+            part(rover, drum, black, i * 0.61, 0.26, side * 0.48, 0.26, 0.19, 0.26).rotation.x = 1.57;
+          box(rover, ice, 0.35, 1.3, side * 0.17, 0.29, 0.1, 0.025);
+        }
+        let nextCheck = 24,
+          appearance = null,
+          seen = false,
+          elapsed = 0;
+        function updateRover(dt) {
+          if (document.hidden || relay.open) return;
+          elapsed += dt;
+          if (elapsed >= nextCheck) {
+            nextCheck = elapsed + 45;
+            if (!seen && !flight && active !== 3 && active !== 7 && Math.random() < 0.1)
+              appearance = { time: elapsed, angle: yaw };
+          }
+          if (!appearance) {
+            rover.visible = false;
+            return;
+          }
+          const u = (elapsed - appearance.time) / 14;
+          if (u >= 1 || flight) {
+            appearance = null;
+            rover.visible = false;
+            return;
+          }
+          const a = appearance.angle,
+            offset = (u - 0.5) * 11,
+            x = cam.position.x + sin(a) * 5.7 + cos(a) * offset,
+            z = cam.position.z - cos(a) * 5.7 + sin(a) * offset;
+          rover.position.set(x, height(x, z) + 0.05, z);
+          rover.rotation.y = -a;
+          rover.scale.setScalar(0.82 * smooth(Math.min(1, u * 10, (1 - u) * 10)));
+          rover.visible = true;
+        }
+        // Each landmark can also be operated from the location controls.
+        const crystals = group(scene, -35 + sin(-1.18) * 7.5, 0, -23 - cos(-1.18) * 7.5);
+        crystals.position.y = height(crystals.position.x, crystals.position.z);
+        const prisms = [];
+        for (let i = 0; i < 17; i++) {
+          const a = i * 2.4,
+            r = 0.65 * Math.sqrt(i),
+            x = r * cos(a),
+            z = r * sin(a),
+            h = 3.6 - 0.71 * r + 0.42 * sin(i);
+          const spire = group(
+            crystals,
+            x,
+            height(crystals.position.x + x, crystals.position.z + z) - crystals.position.y - 0.36,
+            z,
+          );
+          spire.rotation.set(z * 0.14, a, -x * 0.13, "ZXY");
+          const mat = new T.MeshStandardMaterial({
+            color: i % 2 ? 0xaacfc8 : 0x90aaa8,
+            metalness: 0.41,
+            roughness: 0.25,
+            roughnessMap: granite,
+            bumpMap: granite,
+            bumpScale: 0.003,
+            flatShading: true,
+            emissive: 0x46fff2,
+            emissiveIntensity: 0,
+          });
+          const radius = 0.27 + 0.16 * n(i, 0);
+          part(spire, new T.CylinderGeometry(radius * 0.88, radius, h, 6), mat, 0, h * 0.5, 0);
+          part(spire, new T.ConeGeometry(radius * 0.88, 0.45, 6), mat, 0, h + 0.22, 0);
+          for (let j = 0; j < 3; j++)
+            part(
+              spire,
+              new T.CylinderGeometry(radius * 0.944, radius * 0.95, 0.024, 6),
+              mat,
+              0,
+              h * (0.52 + 0.12 * j),
+              0,
+            );
+          shadow(crystals.position.x + x, crystals.position.z + z, 0.59);
+          prisms.push(mat);
+        }
+        function skyTarget(angle, tilt, span) {
+          const target = part(
+            scene,
+            ball,
+            new T.MeshBasicMaterial({ visible: false }),
+            0,
+            0,
+            0,
+            span,
+            span,
+            span,
+          );
+          target.position
+            .set(sin(angle) * cos(tilt), sin(tilt), -cos(angle) * cos(tilt))
+            .multiplyScalar(950);
+          return target;
+        }
+        const stormCore = skyTarget(2.06, 0.22, 390),
+          moonTarget = skyTarget(-0.372, 0.32, 148);
+        const strike = group(scene, 36 + sin(2.06) * 67, 0, 16 - cos(2.06) * 67);
+        const lightning = new T.MeshBasicMaterial({
+          color: 0xf6eeff,
+          transparent: true,
+          depthWrite: false,
+          fog: false,
+          blending: T.AdditiveBlending,
+        });
+        function fork(x, y, z, steps, dx, width) {
+          const pts = [];
+          for (let i = 0; i <= steps; i++) {
+            pts.push([x, y, z]);
+            x += dx + (rand() - 0.5) * 2.4;
+            y -= 1.08;
+            z += rand() - 0.5;
+          }
+          line(strike, lightning, pts, width);
+          return pts;
+        }
+        const path = fork(0, 39, 0, 39, 0.06, 0.145);
+        for (const i of [5, 11, 16, 20]) fork(...path[i], 11, i % 2 ? 0.92 : -0.92, 0.054);
+        strike.visible = false;
+        // A transparent energy field inside the arch.
+        const veil = part(
+          arch,
+          new T.CircleGeometry(2.3, 64),
+          new T.ShaderMaterial({
+            uniforms: { t: clock, strength: { value: 0 } },
+            transparent: true,
+            depthWrite: false,
+            side: T.DoubleSide,
+            blending: T.AdditiveBlending,
+            vertexShader: `varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+            fragmentShader:
+              noise +
+              `uniform float strength;varying vec2 q;
+ void main(){vec2 p=q*2.-1.;float r=length(p);
+ float f=fb(p*3.+vec2(0.,t*.32)+fb(p*2.-t*.34));
+ float line=pow(.5+.5*sin(23.*r-3.*t+f*15.),5.);
+ gl_FragColor=vec4(mix(vec3(.03,.34,.43),vec3(.34,1.,.89),f),strength*(.06+.41*line+.84*pow(r,4.)));}`,
+          }),
+          0,
+          0,
+          0,
+        );
+        const glow = new T.PointLight(0x61ffec, 0, 8);
+        vault.add(glow);
+        glow.position.set(0, 1.9, 1);
+        // View-dependent surface highlights and a wave front in local pool coordinates.
+        const splash = part(
+          spring,
+          new T.CircleGeometry(1, 96),
+          new T.ShaderMaterial({
+            uniforms: { t: clock, origin: { value: new T.Vector2() }, start: { value: -30 } },
+            transparent: true,
+            depthWrite: false,
+            vertexShader: `varying vec3 w;varying vec2 q;void main(){q=position.xy*vec2(4.03,2.8);w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+            fragmentShader: `uniform vec2 origin;uniform float start,t;varying vec2 q;varying vec3 w;
+ void main(){float d=length(q-origin);float wave=d-(t-start)*1.72;
+ float ripples=exp(-wave*wave*1.9)*(.55+.45*cos(wave*21.));
+ vec3 eye=normalize(cameraPosition-w);
+ float fresnel=pow(1.-max(0.,eye.y),4.);
+ float streak=.5+.5*sin(q.y*27.+sin(q.x*9.+t)+t);
+ vec3 c=mix(vec3(.085,.12,.205),vec3(.98,.72,.53),fresnel*.88+.11*streak);
+ gl_FragColor=vec4(c+vec3(.62,.91,.85)*ripples,.57+.4*ripples);}`,
+          }),
+          0,
+          0.123,
+          0,
+          4.03,
+          2.8,
+          1,
+        );
+        splash.rotation.x = -Math.PI / 2;
+        const activeSince = Array(8).fill(-100);
+        let scope = false,
+          aim = null,
+          savedView,
+          spin = 0,
+          field = false,
+          callStrength = 0,
+          lastChime = -1;
+        function resetView() {
+          if (scope) {
+            scope = false;
+            document.body.classList.remove("scope");
+          }
+          field = false;
+          activeSince.fill(-100);
+          callStrength = 0;
+          lastChime = -1;
+        }
+        function sound(f, finish, duration, level = 0.05) {
+          if (ac?.state === "running") tone(pan, f, finish, duration, level);
+        }
+        function interact(hit) {
+          if (flight || relay.open) return;
+          if (active === 2 && performance.now() * 0.001 - activeSince[2] < 2.5) return;
+          activeSince[active] = performance.now() * 0.001;
+          if (!hit && active !== 3 && active !== 6) {
+            const angle = stops[active][3],
+              tilt = [0.14, 0.055, 0.15, 0, 0.06, -0.05, 0, -0.22][active];
+            aim = [angle, tilt];
+            zoom = 65;
+          }
+          switch (active) {
+            case 0:
+              sound(480, 970, 1.5);
+              break;
+            case 1:
+              lastChime = -1;
+              break;
+            case 2:
+              sound(99, 31, 4, 0.14);
+              break;
+            case 3:
+              if (!scope) {
+                savedView = [yaw, pitch, zoom];
+                aim = [-0.372, 0.325];
+                zoom = 26;
+              } else {
+                aim = savedView.slice(0, 2);
+                zoom = savedView[2];
+              }
+              scope = !scope;
+              document.body.classList.toggle("scope", scope);
+              break;
+            case 4:
+              field = !field;
+              sound(field ? 130 : 392, field ? 392 : 130, 2);
+              break;
+            case 5:
+              sound(58, 179, 3, 0.075);
+              break;
+            case 6:
+              openRelay();
+              return;
+            case 7: {
+              const u = splash.material.uniforms;
+              if (hit?.uv && (hit.object === lake || hit.object === splash))
+                u.origin.value.set((hit.uv.x - 0.5) * 8.06, (hit.uv.y - 0.5) * 5.6);
+              else u.origin.value.set(0, 0);
+              u.start.value = activeSince[active];
+              sound(780, 210, 0.55);
+              break;
+            }
+          }
+          place();
+        }
+        function animateSites(t, dt) {
+          const age = (i) => Math.max(0, t - activeSince[i]);
+          callStrength =
+            smooth(Math.min(1, age(0) / 2)) * smooth(T.MathUtils.clamp((12 - age(0)) / 3, 0, 1));
+          const beat = Math.floor(age(1) / 0.36);
+          if (beat >= 0 && beat < 6 && beat !== lastChime) {
+            const freq = [330, 392, 494, 587, 659, 784][beat];
+            sound(freq, freq * 1.002, 1.7);
+            lastChime = beat;
+          }
+          prisms.forEach(
+            (mat, i) =>
+              (mat.emissiveIntensity = 1.85 * Math.exp(-Math.pow((age(1) - i * 0.12 - 0.16) * 3.5, 2))),
+          );
+          const pulse = Math.exp(-age(2) * 1.32) * (0.88 + 0.12 * cos(9 * age(2)));
+          strike.visible = pulse > 0.015;
+          lightning.opacity = Math.sqrt(pulse);
+          flash.value = Math.max(flash.value, pulse * 2.4);
+          light.intensity = 3.15 + pulse * 3;
+          const strength = veil.material.uniforms.strength;
+          strength.value = mix(strength.value, field ? 1 : 0, 1 - Math.exp(-dt * 3));
+          veil.visible = strength.value > 0.005;
+          glow.intensity = strength.value * (12 + sin(t * 3));
+          spin = mix(spin, age(5) < 4 ? 4.1 : 0, 1 - Math.exp(-dt * (age(5) < 4 ? 1.15 : 0.75)));
+          fan.rotation.z -= spin * dt;
+          dish.rotation.y = mix(dish.rotation.y, complete ? 0.42 : -0.47, 1 - Math.exp(-dt * 1.6));
+          dish.rotation.x = mix(dish.rotation.x, complete ? 0.52 : 1.05, 1 - Math.exp(-dt * 1.6));
+        }
+        for (const set of [rocks, blades, crystals, rover, ...roots]) {
+          set.traverse((m) => {
+            if (m.isMesh && !m.material.transparent && m !== lake && m.parent !== vapour) {
+              m.castShadow = true;
+              m.receiveShadow = true;
+            }
+          });
+        }
+
+        let yaw = 0,
+          pitch = 0.1,
+          zoom = 65,
+          flight,
+          active = 0,
+          drag,
+          previous = 0;
+        cam.rotation.order = "YXZ";
+        cam.position.set(0, height(0, 0) + 2.2, 0);
+        function travel(i) {
+          const [name, x, z, a] = stops[i];
+          aim = null;
+          if (active === i && scope) {
+            scope = false;
+            document.body.classList.remove("scope");
+          }
+          if (active !== i) {
+            resetView();
+            order = null;
+            complete = false;
+            beacon.material = hot;
+          }
+          active = i;
+          flight = {
+            x: cam.position.x,
+            z: cam.position.z,
+            y: cam.position.y,
+            yaw,
+            pitch,
+            delta: Math.atan2(sin(a - yaw), cos(a - yaw)),
+            start: performance.now(),
+            duration: Math.max(1800, Math.hypot(x - cam.position.x, z - cam.position.z) * 52),
+          };
+          drag = null;
+          $("#places").childNodes.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+          $("h1").textContent = name;
+          zoom = 65;
+          place();
+          strip.children[i].scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+        }
+        stops.forEach(([name], i) => {
+          let b = document.createElement("button");
+          b.textContent = name;
+          b.setAttribute("aria-pressed", i === 0);
+          b.onclick = () => travel(i);
+          $("#places").append(b);
+        });
+        canvas.onpointerdown = (e) => {
+          if (!flight && e.button === 0) {
+            aim = null;
+            canvas.style.cursor = "grabbing";
+            canvas.setPointerCapture(e.pointerId);
+            drag = [e.clientX, e.clientY, yaw, pitch, 0];
+          }
+        };
+        canvas.onpointermove = (e) => {
+          if (drag) {
+            drag[4] = Math.max(drag[4], Math.hypot(e.clientX - drag[0], e.clientY - drag[1]));
+            yaw = drag[2] - (e.clientX - drag[0]) * 0.004;
+            pitch = drag[3] + (e.clientY - drag[1]) * 0.004;
+          }
+        };
+        canvas.onlostpointercapture = () => {
+          drag = null;
+          canvas.style.cursor = "grab";
+        };
+        canvas.onwheel = (e) => (zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.02, scope ? 12 : 38, 85));
+        const panel = $("aside");
+        function audioPanel(open) {
+          panel.hidden = !open;
+          $("#mix").setAttribute("aria-expanded", open);
+        }
+        $("#mix").onclick = () => audioPanel(panel.hidden);
+        $("#hide").onclick = () => {
+          audioPanel(false);
+          $("#ui").hidden = true;
+          $("#show").hidden = false;
+        };
+        $("#show").onclick = () => {
+          $("#ui").hidden = false;
+          $("#show").hidden = true;
+        };
+        addEventListener("keydown", (e) => {
+          if (relay.open) return;
+          if (e.key === "Escape") {
+            $("#show").click();
+            audioPanel(false);
+          }
+          if (flight || e.target.tagName === "INPUT") return;
+          if (e.key.startsWith("Arrow")) aim = null;
+          if (e.key === "ArrowLeft") yaw -= 0.09;
+          if (e.key === "ArrowRight") yaw += 0.09;
+          if (e.key === "ArrowUp") pitch += 0.06;
+          if (e.key === "ArrowDown") pitch -= 0.06;
+        });
+        let ac,
+          air,
+          pad,
+          filter,
+          pan,
+          next = 0,
+          note = 0;
+        function volume() {
+          if (!ac) return;
+          air.gain.setTargetAtTime($("#wind").value / 100, ac.currentTime, 0.05);
+          pad.gain.setTargetAtTime($("#music").value / 100, ac.currentTime, 0.05);
+        }
+        $("#wind").oninput = $("#music").oninput = volume;
+        function initAudio() {
+          ac = new AudioContext();
+          air = ac.createGain();
+          pad = ac.createGain();
+          pan = ac.createStereoPanner();
+          pan.connect(air);
+          air.connect(ac.destination);
+          pad.connect(ac.destination);
+          const buf = ac.createBuffer(1, ac.sampleRate * 8, ac.sampleRate),
+            data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+          const source = ac.createBufferSource();
+          source.buffer = buf;
+          source.loop = true;
+          filter = ac.createBiquadFilter();
+          filter.type = "lowpass";
+          source.connect(filter).connect(pan);
+          source.start();
+          volume();
+        }
+        function tone(bus, f, end, duration, level) {
+          let osc = ac.createOscillator(),
+            gain = ac.createGain(),
+            s = ac.currentTime;
+          osc.frequency.value = f;
+          osc.frequency.exponentialRampToValueAtTime(end, s + duration);
+          gain.gain.setValueAtTime(0, s);
+          gain.gain.linearRampToValueAtTime(level, s + duration * 0.27);
+          gain.gain.exponentialRampToValueAtTime(0.0001, s + duration);
+          osc.connect(gain).connect(bus);
+          osc.start();
+          osc.stop(s + duration);
+        }
+        $("#power").onclick = async () => {
+          if (!ac) {
+            initAudio();
+            await ac.resume();
+          } else if (ac.state === "running") await ac.suspend();
+          else await ac.resume();
+          $("#power").textContent = ac.state === "running" ? "Mute audio" : "Enable audio";
+        };
+        const relay = $("#relay"),
+          board = $("#board"),
+          svg = $("#board svg"),
+          status = $("#status"),
+          send = $("#send");
+        let links = new Map(),
+          selected,
+          wireStart,
+          medium,
+          complete = false,
+          order;
+        function shuffle(a) {
+          for (let i = a.length - 1; i; i--) {
+            let j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+          }
+          return a;
+        }
+        function buildBoard() {
+          medium = Math.random() < 0.5;
+          complete = false;
+          links.clear();
+          selected = wireStart = null;
+          send.hidden = true;
+          board.hidden = false;
+          const glyphs = ["△", "○", "◇", "□", "✳"].slice(0, medium ? 5 : 3);
+          order = shuffle([...glyphs]);
+          if (order.join("") === glyphs.join("")) order.reverse();
+          $("#mode").textContent = "Relay 07  /  " + (medium ? "Medium" : "Easy");
+          $("#task").textContent =
+            "Connect matching symbols across the panel. Drag a wire or click both sockets." +
+            (medium ? " Follow the sequence below." : "");
+          for (const side of ["left", "right"]) {
+            const parent = $("#" + side);
+            parent.replaceChildren();
+            for (const g of side === "left" ? glyphs : shuffle([...glyphs])) {
+              const b = document.createElement("button");
+              b.textContent = g;
+              b.dataset.g = g;
+              b.style.setProperty(
+                "--ink",
+                medium ? "#a9efe2" : ["#ffbf6b", "#74dfdf", "#c4a7ff"][glyphs.indexOf(g)],
+              );
+              b.setAttribute("aria-label", side + " " + g);
+              b.onclick = (e) => {
+                if (e.detail === 0) choose(b);
+              };
+              parent.append(b);
+            }
+          }
+          if ($("#left").textContent === $("#right").textContent)
+            $("#right").append($("#right").firstChild);
+          instructions();
+          draw();
+        }
+        function instructions() {
+          status.textContent = medium
+            ? "Next socket  " + order.slice(links.size).join("  →  ")
+            : "Contact the nearest station · Kepler 09";
+        }
+        function choose(b) {
+          if (!b || b.disabled) return;
+          if (!selected || selected.parentNode === b.parentNode) {
+            selected = b;
+            draw();
+            return;
+          }
+          const a = selected;
+          selected = null;
+          if (a.dataset.g !== b.dataset.g)
+            status.textContent = "Different symbols. Try the matching pair.";
+          else if (medium && a.dataset.g !== order[links.size])
+            status.textContent =
+              "Connect " + order[links.size] + " first.  " + order.slice(links.size).join(" → ");
+          else {
+            links.set(a, b);
+            a.disabled = b.disabled = true;
+            a.className = b.className = "done";
+            instructions();
+            if (ac?.state === "running")
+              tone(pan, 360 + links.size * 60, 480 + links.size * 60, 0.28, 0.035);
+            if (links.size === order.length) {
+              status.textContent = "Circuit stable. Ready to transmit.";
+              send.hidden = false;
+            }
+          }
+          draw();
+        }
+        function draw(end) {
+          svg.replaceChildren();
+          const r = board.getBoundingClientRect();
+          function point(b) {
+            let p = b.getBoundingClientRect();
+            return [p.left + p.width / 2 - r.left, p.top + p.height / 2 - r.top];
+          }
+          function path(a, [x, y]) {
+            const [u, v] = point(a),
+              mid = (u + x) * 0.5;
+            const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            p.setAttribute(
+              "d",
+              "M " + u + " " + v + " C " + mid + " " + v + " " + mid + " " + y + " " + x + " " + y,
+            );
+            p.setAttribute("stroke", a.style.getPropertyValue("--ink"));
+            p.setAttribute("stroke-width", "4");
+            p.setAttribute("fill", "none");
+            svg.append(p);
+          }
+          links.forEach((b, a) => path(a, point(b)));
+          board.querySelectorAll("button").forEach((b) => b.classList.toggle("on", selected === b));
+          if (selected && end) path(selected, [end.clientX - r.left, end.clientY - r.top]);
+        }
+        board.onpointerdown = (e) => {
+          const b = e.target.closest("button");
+          if (!b || b.disabled || e.button !== 0) return;
+          wireStart = b;
+          board.setPointerCapture(e.pointerId);
+          choose(b);
+          if (b.disabled || !selected) wireStart = null;
+        };
+        board.onpointermove = (e) => {
+          if (wireStart) draw(e);
+        };
+        board.onpointerup = (e) => {
+          if (wireStart) {
+            const b = document.elementFromPoint(e.clientX, e.clientY)?.closest("#board button");
+            if (b && b !== wireStart) choose(b);
+          }
+          wireStart = null;
+          draw();
+        };
+        board.onpointercancel = () => {
+          selected = wireStart = null;
+          draw();
+        };
+        addEventListener("resize", () => {
+          if (relay.open) draw();
+        });
+        send.onclick = () => {
+          complete = true;
+          beacon.material = ice;
+          board.hidden = send.hidden = true;
+          $("#task").textContent = "Transmission received · Kepler Station 09";
+          status.textContent =
+            "“Nobius relay, we hear you. Your signal is clear. We’ll keep a light on for you.”";
+          $("#action").textContent = "Read station reply";
+          if (ac?.state === "running") tone(pan, 392, 784, 1.6, 0.05);
+        };
+        function openRelay() {
+          if (active !== 6 || flight) return;
+          audioPanel(false);
+          relay.showModal();
+          if (!order) buildBoard();
+          else draw();
+        }
+        $("#closeRelay").onclick = () => relay.close();
+        $("#action").onclick = () => interact();
+        const cast = new T.Raycaster();
+        // Use the same visible target for hover and click. Background props never trigger another site's action.
+        function targetAt(e, occlude) {
+          if (flight || relay.open) return;
+          cast.setFromCamera(
+            new T.Vector2((2 * e.clientX) / innerWidth - 1, 1 - (2 * e.clientY) / innerHeight),
+            cam,
+          );
+          cast.far = 1200;
+          const nearby =
+            active === 0 ? flock : [[crystals, stormCore, moonTarget, ...roots][active - 1]];
+          const targets = rover.visible ? [rover, ...nearby] : nearby;
+          const hit = cast
+            .intersectObjects(targets, true)
+            .find((h) => (h.object.visible || h.object === veil) && h.object.parent !== vapour);
+          if (!hit) return;
+          let obj = hit.object;
+          while (obj.parent && obj.parent !== scene) obj = obj.parent;
+          if (obj === rover && seen) return;
+          if (occlude) {
+            cast.far = hit.distance - 0.01;
+            if (cast.intersectObjects([rocks, blades, ground], false).length) return;
+          }
+          return { hit, obj };
+        }
+        let lastHover = -100;
+        canvas.addEventListener("pointermove", (e) => {
+          if (drag || e.pointerType === "touch" || e.timeStamp - lastHover < 65) return;
+          lastHover = e.timeStamp;
+          canvas.style.cursor = targetAt(e, false) ? "pointer" : "grab";
+        });
+        function pick(e) {
+          if (flight || !drag || drag[4] > 5) return;
+          const choice = targetAt(e, true);
+          if (!choice) return;
+          if (choice.obj === rover) {
+            seen = true;
+            $("#toast").hidden = false;
+            setTimeout(() => ($("#toast").hidden = true), 5100);
+          } else interact(choice.hit);
+        }
+        canvas.onpointerup = pick;
+        const notes = [
+          "A flock is circling beyond the ridge.",
+          "Touch a crystal to hear the cluster resonate.",
+          "Dust advances along the southern cliffs.",
+          "A high view over the basin.",
+          "Touch the arch to change its energy field.",
+          "A damaged turbine still holds a little charge.",
+          "Click the abandoned dish or open the relay.",
+          "Click anywhere in the pool to send out a ripple.",
+        ];
+        function place() {
+          const labels = [
+            "Call the sky rays",
+            "Resonate crystals",
+            "Summon lightning",
+            scope ? "Lower telescope" : "View the ringed planet",
+            field ? "Close the gate" : "Awaken the gate",
+            "Start turbine",
+            complete ? "Read station reply" : "Open relay",
+            "Disturb the surface",
+          ];
+          $("#detail").textContent = scope
+            ? "Drag to pan and scroll to adjust magnification."
+            : notes[active];
+          $("#action").hidden = !!flight;
+          $("#action").textContent = labels[active] + "   ›";
+        }
+        place();
+        // Drag across the route strip, or click a destination.
+        const strip = $("#places");
+        let slide,
+          block = false;
+        strip.onpointerdown = (e) => {
+          slide = [e.clientX, strip.scrollLeft];
+          block = false;
+        };
+        strip.onpointermove = (e) => {
+          if (!slide) return;
+          let dx = e.clientX - slide[0];
+          if (Math.abs(dx) > 7) {
+            block = true;
+            strip.setPointerCapture(e.pointerId);
+            strip.scrollLeft = slide[1] - dx;
+          }
+        };
+        strip.onpointerup = (e) => {
+          if (slide && block && Math.abs(e.clientX - slide[0]) > 50) {
+            const dx = slide[0] - e.clientX,
+              steps = Math.min(stops.length - 1, Math.max(1, Math.round(Math.abs(dx) / 200)));
+            travel((active + Math.sign(dx) * steps + stops.length) % stops.length);
+          }
+          slide = null;
+        };
+        strip.onpointercancel = () => (slide = null);
+        strip.addEventListener(
+          "click",
+          (e) => {
+            if (block && e.detail) e.stopPropagation();
+          },
+          true,
+        );
+        function frame(now) {
+          if (relay.open) {
+            previous = now * 0.001;
+            requestAnimationFrame(frame);
+            return;
+          }
+          let t = now * 0.001,
+            dt = Math.min(0.15, Math.max(0, t - previous));
+          previous = t;
+          clock.value = t;
+          flash.value = Math.pow(Math.max(0, sin(t * 0.53)), 32) * 0.46;
+          animateSites(t, dt);
+          if (flight) {
+            let f = flight,
+              [, x, z] = stops[active],
+              u = T.MathUtils.clamp((now - f.start) / f.duration, 0, 1),
+              k = smooth(u),
+              X = mix(f.x, x, k),
+              Z = mix(f.z, z, k);
+            cam.position.set(
+              X,
+              height(X, Z) +
+                2.2 +
+                sin(Math.PI * k) * 13 +
+                (active === 3 ? 16 * k : 0) +
+                (f.y - height(f.x, f.z) - 2.2) * (1 - k),
+              Z,
+            );
+            yaw = f.yaw + f.delta * k;
+            pitch =
+              mix(f.pitch, active === 3 ? -0.09 : active === 7 ? -0.22 : active === 5 ? -0.05 : 0.1, k) -
+              0.23 * sin(k * Math.PI);
+            if (u >= 1) {
+              flight = null;
+              shadowTime = -2;
+              place();
+            }
+          }
+          if (aim && !flight) {
+            const delta = aim[0] - yaw,
+              weight = 1 - Math.exp(-dt * 7);
+            yaw += Math.atan2(sin(delta), cos(delta)) * weight;
+            pitch = mix(pitch, aim[1], weight);
+            if (Math.abs(sin(delta)) < 0.0005 && Math.abs(aim[1] - pitch) < 0.0005) aim = null;
+          }
+          pitch = T.MathUtils.clamp(pitch, -1.48, 1.48);
+          cam.rotation.set(pitch, -yaw, 0);
+          cam.fov = mix(cam.fov, zoom, 1 - Math.exp(-dt * 8));
+          cam.updateProjectionMatrix();
+          sky.position.copy(cam.position);
+          flora.forEach(([x, y, z, r], i) => {
+            let near = Math.max(0, 1 - Math.hypot(x - cam.position.x, z - cam.position.z) / 10);
+            dummy.position.set(x, y - 0.12, z);
+            dummy.scale.setScalar(r);
+            for (let j = 0; j < 9; j++) {
+              dummy.rotation.set(
+                0.06 + j * 0.068 + 0.29 * near + 0.12 * sin(t * 1.5 + i + j * 0.2),
+                j * 2.4 + i,
+                0.08 * sin(t + i),
+                "YXZ",
+              );
+              dummy.updateMatrix();
+              blades.setMatrixAt(i * 9 + j, dummy.matrix);
+            }
+          });
+          blades.instanceMatrix.needsUpdate = true;
+          flock.forEach((ray, i) => {
+            const a = t * 0.114 + i * 0.125,
+              b = (i % 3) * 2.1,
+              xx = sin(a) * 24 + b,
+              zz = -19 - cos(a) * 14 + b,
+              near = Math.max(0, 1 - Math.hypot(xx - cam.position.x, zz - cam.position.z) / 15);
+            ray.position.set(xx, 12 + b * 0.68 + sin(a * 4 + i) * 0.85 + near * 4, zz);
+            if (active === 0 && callStrength > 0) {
+              const phase = 0.52 * t + i * 0.39;
+              ray.position.lerp(
+                new T.Vector3(8 * sin(phase), 8.4 + sin(phase * 2 + i) * 1.35, -12 - 5 * cos(phase)),
+                callStrength,
+              );
+            }
+            ray.rotation.set(
+              0,
+              mix(
+                Math.atan2(cos(a) * 24, sin(a) * 14),
+                Math.atan2(9 * cos(0.52 * t + i * 0.39), 5 * sin(0.52 * t + i * 0.39)),
+                active === 0 ? callStrength : 0,
+              ),
+              0.17 * sin(a * 2),
+              "YXZ",
+            );
+            const p = ray.geometry.attributes.position;
+            for (let j = 0; j < p.count; j++) {
+              let x = orig[j * 3],
+                v = orig[j * 3 + 1],
+                w = Math.abs(x);
+              p.setXYZ(
+                j,
+                x,
+                0.44 * w ** 1.55 * sin(t * 2.4 + i - w * 1.6) + 0.13 * (1 - w) * (1 - 4 * v * v),
+                v * (1 - w ** 1.5) - 0.45 * w - 0.75 * Math.exp(-x * x * 290) * Math.max(0, -v * 2),
+              );
+            }
+            p.needsUpdate = true;
+            ray.geometry.computeVertexNormals();
+          });
+          dust.position.x = sin(t * 0.14) * 14;
+          dust.position.y = sin(t * 0.36);
+          if (ac?.state === "running") {
+            let facing = (1 + cos(yaw - 2.06)) * 0.5;
+            pan.pan.setTargetAtTime(0.8 * sin(2.06 - yaw), ac.currentTime, 0.1);
+            filter.frequency.setTargetAtTime(
+              290 + 130 * sin(t * 0.63) + facing * 450 + flash.value * 540,
+              ac.currentTime,
+              0.14,
+            );
+            if (ac.currentTime >= next) {
+              let f = [146.83, 220, 293.66, 329.63, 246.94, 185, 220, 164.81][note % 8];
+              tone(pad, f, f * 1.002, 10, 0.092);
+              tone(pad, f / 2, f / 2, 9, 0.06);
+              if (note % 3 === 1) tone(pan, 790, 1280, 0.56, 0.024);
+              next = ac.currentTime + 3.25;
+              note++;
+            }
+          }
+          roots.forEach((root) => (root.visible = root.position.distanceTo(cam.position) < 92));
+          if (active === 7)
+            bubbles.forEach((drop, i) => {
+              const u = (t * 0.22 + i * 0.618) % 1;
+              drop.position.y = 0.11 + u * u * 1.33;
+              drop.scale.setScalar(0.03 * sin(Math.PI * u));
+            });
+          updateRover(dt);
+          updateWater(t);
+          refreshLighting(t);
+          renderer.render(scene, cam);
+          requestAnimationFrame(frame);
+        }
+        frame(performance.now());
+        msg.hidden = true;
+        $("#ui").hidden = false;
+      }
+      try {
+        start();
+      } catch (e) {
+        msg.textContent = window.THREE
+          ? "Nobius requires WebGL. Enable hardware acceleration and reload."
+          : "Three.js could not load. Check your connection and reload.";
+        console.error(e);
+      }
+    </script>
+  </body>
+</html>
