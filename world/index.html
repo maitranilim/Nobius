@@ -418,6 +418,195 @@
           gap: 4px;
         }
       }
+      :root {
+        --accent: #ccf9ff;
+        --pane: rgba(7, 18, 32, 0.78);
+      }
+      body {
+        background: #060d1d;
+        color: #f4f9ff;
+      }
+      #ui {
+        padding: 3.6vh 3.4vw;
+        background: linear-gradient(#020c2175, transparent 21%, transparent 54%, #020915e8);
+      }
+      strong {
+        color: #f7feff;
+      }
+      strong i {
+        color: var(--accent);
+      }
+      #ui button,
+      #show,
+      #power {
+        border-radius: 10px;
+        transition:
+          background 0.2s,
+          border-color 0.2s,
+          color 0.2s;
+      }
+      #ui button,
+      #show {
+        background: var(--pane);
+        border: 1px solid #bddfff44;
+        color: #e8f4ff;
+      }
+      #ui button:hover,
+      #show:hover,
+      #ui button[aria-pressed="true"],
+      #ui #action {
+        background: var(--accent);
+        color: #061424;
+        border-color: var(--accent);
+      }
+      #ui #action:hover {
+        background: white;
+      }
+      #ui #action {
+        padding: 12px 19px;
+        letter-spacing: 0.01em;
+      }
+      #ui small,
+      small,
+      #status {
+        color: var(--accent);
+      }
+      #detail {
+        color: #e1eaf4;
+      }
+      h1 {
+        font-family: Georgia, serif;
+        letter-spacing: -0.036em;
+      }
+      #ui #places {
+        gap: 6px;
+        mask-image: none;
+        padding: 4px 0 2px;
+      }
+      #ui #places button {
+        padding: 11px clamp(8px, 1.1vw, 20px);
+        font-size: clamp(12px, 1vw, 15px);
+        gap: 6px;
+      }
+      #places button:nth-child(5) {
+        margin: 0;
+      }
+      #places button:nth-child(n + 5):before {
+        content: none;
+      }
+      #places button:last-child:before {
+        content: "✧";
+        color: inherit;
+      }
+      #ui #places button:last-child {
+        border-color: #90ffe4b3;
+      }
+      #mix[aria-expanded="true"] {
+        outline: 1px solid var(--accent);
+      }
+      #ui aside {
+        z-index: 3;
+        background: #071323ef;
+        cursor: default;
+      }
+      input {
+        accent-color: var(--accent);
+      }
+      #ui header nav {
+        gap: 7px;
+      }
+      #ui header button {
+        padding: 11px 15px;
+        font-size: 13px;
+      }
+      #ui #phase {
+        color: #e4f9ff;
+        border-color: #92cdda80;
+        background: linear-gradient(110deg, #102740ed, #14213ddd);
+      }
+      #ui #phase:hover {
+        background: #294263;
+      }
+      #ui #phase:before {
+        content: "☼";
+        font-size: 17px;
+        line-height: 0.8;
+      }
+      #ui #phase[aria-pressed="false"]:before {
+        content: "☾";
+      }
+      #hint {
+        color: #c6dae8;
+      }
+      #ui #garden {
+        color: #acffe4;
+        background: #052126c9;
+        border-color: #99ecdf69;
+      }
+      #ui #garden:hover {
+        background: #183f45;
+      }
+      #ui #garden[aria-pressed="true"] {
+        background: #b8ffeb;
+        color: #062327;
+      }
+      @media (max-width: 980px) {
+        #ui #places button {
+          padding: 10px 8px;
+          font-size: 12px;
+        }
+        #ui #places {
+          max-width: 92vw;
+        }
+      }
+      @media (max-width: 740px) {
+        #ui header {
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        #ui header button {
+          padding: 9px;
+          font-size: 12px;
+        }
+        #hint {
+          display: none;
+        }
+        #ui header nav {
+          gap: 5px;
+        }
+        #ui aside {
+          top: 112px;
+        }
+        #ui #garden {
+          display: none;
+        }
+        #ui #places button {
+          font-size: 11px;
+        }
+        #ui footer {
+          max-width: 92vw;
+        }
+      }
+      @media (max-width: 510px) {
+        #ui header strong {
+          font-size: 0;
+          gap: 0;
+        }
+        #ui header i {
+          margin-left: 6px;
+        }
+        #ui header nav {
+          flex-wrap: nowrap;
+        }
+        #ui #hide {
+          font-size: 0;
+          gap: 0;
+        }
+        #ui #hide:after {
+          content: "Hide";
+          font-size: 12px;
+        }
+      }
     </style>
     <dialog id="relay">
       <header><small id="mode"></small><button id="closeRelay">Close</button></header>
@@ -441,12 +630,15 @@
       <header>
         <strong><i></i>NOBIUS</strong>
         <nav>
+          <button id="garden">✧ Lumen Vale</button>
+          <button id="phase" aria-label="Toggle night lighting" aria-pressed="true">Daylight</button>
           <button id="mix" aria-expanded="false">♫ &nbsp; Audio</button
           ><button id="hide">Hide controls</button>
         </nav>
       </header>
       <aside hidden>
-        <small>Soundscape</small><label>Wind & life <input type="range" value="50" id="wind" /></label
+        <small>Soundscape</small><label>Ambience <input type="range" value="50" id="wind" /></label
+        ><label>Interactions <input type="range" id="fx" value="64" /></label
         ><label>Music <input type="range" value="30" id="music" /></label
         ><button id="power">Enable audio</button>
       </aside>
@@ -511,6 +703,7 @@
           ["Drift Yard", 43, -28, 0],
           ["Signal Ridge", -10, -52, 0],
           ["Violet Spring", 45, 52, 0],
+          ["Lumen Vale", -52, -51, 0],
         ];
         function height(x, z) {
           for (const [, a, b] of sites) {
@@ -562,14 +755,26 @@
         }
         const shade = new T.CanvasTexture(map);
         shade.flipY = false;
+        const night = { value: 1 },
+          twilight = { value: 0 },
+          lamps = Array.from({ length: 3 }, () => new T.Vector3()),
+          lampRGB = Array.from({ length: 3 }, () => new T.Color());
         const clock = { value: 0 },
           flash = { value: 0 },
-          uniforms = { shade: { value: shade }, t: clock, flash };
+          uniforms = {
+            shade: { value: shade },
+            t: clock,
+            flash,
+            night,
+            twilight,
+            lamps: { value: lamps },
+            lampRGB: { value: lampRGB },
+          };
         const noise = `
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float N(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);}
 float fb(vec2 p){return N(p)*.5+N(p*2.1)*.25+N(p*4.3)*.14+N(p*8.7)*.07+N(p*17.)*.04;}
-uniform float t,flash; varying vec3 v;
+uniform float t,flash,night; varying vec3 v;
 vec3 sun=normalize(vec3(.56,.245,-1.));
 `;
         const sky = new T.Mesh(
@@ -582,37 +787,89 @@ vec3 sun=normalize(vec3(.56,.245,-1.));
             fragmentShader:
               noise +
               `
+uniform float twilight;
+float starField(vec2 p,float scale,float cutoff){
+ vec2 uv=p*scale, cell=floor(uv);
+ float id=hash(cell);
+ vec2 local=fract(uv)-.16-.68*vec2(hash(cell+49.),hash(cell+91.));
+ float size=clamp(fwidth(uv.x)+fwidth(uv.y),.046,.59);
+ float mag=smoothstep(cutoff,1.,id);
+ float r=length(local)/(.022+size*.36);
+ return mag*(exp(-r*r*1.65)+.10*exp(-r*.66))*(.88+.12*sin(t*1.3+id*1620.));
+}
 void main(){
  vec3 d=normalize(v);float h=max(0.,d.y),s=max(0.,dot(d,sun));
- vec3 horizon=vec3(.97,.68,.45);
- vec3 col=mix(horizon,vec3(.052,.17,.245),1.-exp(-h*4.));
- col+=vec3(.64,.35,.14)*pow(s,12.)+vec3(.65,.52,.33)*pow(s,380.)+smoothstep(.9996,.9997,s);
+ float storm=smoothstep(.04,.91,d.x*.85+d.z*.58);
+ vec3 horizon=mix(vec3(.89,.819,.748),vec3(.69,.79,.84),twilight);
+ vec3 day=mix(horizon,vec3(.055,.244,.386),1.-exp(-h*3.42));
+ day+=vec3(.46,.32,.19)*pow(s,17.)+vec3(.56,.48,.42)*pow(s,450.)+smoothstep(.99970,.99976,s);
+ vec2 uv=d.xz/(1.+h);
+ float arc=dot(d,normalize(vec3(.52,-.81,-.29)));
+ float lat=dot(d,normalize(vec3(.86,.51,.14)));
+ vec2 dustUV=vec2(lat*3.5,arc*10.)+vec2(5.,13.);
+ float haze=fb(dustUV+fb(dustUV*2.1)*1.64);
+ float gas=fb(dustUV*2.8+vec2(haze*5.,haze*2.));
+ float band=exp(-abs(arc+.065*sin(7.*lat)+.18*(gas-.5))*5.);
+ vec3 deep=mix(vec3(.009,.018,.064),vec3(.117,.21,.32),exp(-h*5.5));
+ vec3 neb=mix(vec3(.065,.46,.68),vec3(.64,.20,.51),smoothstep(-.7,.77,lat));
+ deep+=neb*band*(.11+1.42*smoothstep(.32,.81,haze))*(.16+1.08*gas);
+ deep+=vec3(.89,.7,.68)*band*pow(smoothstep(.28,.80,gas),4.)*.61;
+ float dustLane=smoothstep(.43,.83,fb(dustUV*5.+haze*4.));
+ deep*=1.-.73*band*dustLane;
+ float stars=starField(uv,176.,.916)*1.42+starField(uv,392.,.84)*.79+starField(uv,625.,.64)*band*.73;
+ deep+=stars*mix(vec3(.58,.8,1.),vec3(1.,.86,.72),fb(uv*97.))*smoothstep(.008,.18,h);
+ float az=dot(d,vec3(.68,0.,.73));
+ float ribbon=.14+.032*sin(az*14.+t*.09)+.085*fb(vec2(az*7.,t*.026));
+ float curtain=exp(-abs(h-ribbon)*19.)*smoothstep(-.018,.022,h-ribbon);
+ deep+=vec3(.045,.61,.52)*curtain*(.24+.56*fb(vec2(az*150.+t*.29,h*2.)))*smoothstep(-.5,.6,d.z);
+ deep+=vec3(.08,.17,.34)*pow(s,60.)+vec3(.33,.56,.79)*pow(s,1600.);
+ deep+=vec3(.88,.97,1.)*smoothstep(.99981,.99987,s);
+ // A faint meteor crosses a different part of the sky each cycle.
+ float cycle=floor(t/32.);
+ float moment=mod(t,32.)-9.;
+ if(moment>0.&&moment<1.65){
+ vec2 head=vec2(-.43+.86*hash(vec2(cycle,4.)),-.39-.19*hash(vec2(cycle,8.)))+vec2(.24,-.092)*moment;
+ vec2 off=uv-head;
+ float along=dot(off,vec2(-.934,.358));
+ float width=abs(dot(off,vec2(.358,.934)));
+ float trail=exp(-width*1050.-max(along,0.)*26.)*smoothstep(-.003,.001,along);
+ deep+=vec3(.68,.92,1.)*sin(moment*1.90399)*(trail+exp(-length(off)*475.));
+ }
+ vec3 col=mix(day,deep,night);
  vec3 center=normalize(vec3(-.39,.36,-1.)),axis=normalize(vec3(-.32,.92,.23));
  float z=dot(d,center),r=length(d*z-center),R=.143;
- float atmo=smoothstep(.01,.46,h);
+ float atmo=mix(smoothstep(.01,.46,h),smoothstep(.0,.09,h),night);
  if(z>0.){
  float a=dot(center,axis)/dot(d,axis),rad=length(d*a-center)/R;
  float front=z-sqrt(max(0.,R*R-r*r));
+ col+=vec3(.105,.31,.52)*exp(-abs(r-R)*67.)*night;
  if(r<R){
  vec3 norm=normalize(d*front-center);
  float b=dot(axis,norm);b+=.009*fb(norm.xz*23.+b*12.);
- vec3 stone=mix(vec3(.095,.17,.23),vec3(.96,.71,.49),smoothstep(-.32,.85,dot(norm,sun))*(.61+.42*fb(vec2(b*44.,b*6.))+.11*sin(137.*b)));
- stone+=vec3(.095,.06,.042)*fb(vec2(b*56.,norm.x*2.));col=mix(col,stone+pow(1.-abs(dot(norm,d)),4.)*.25,atmo);
+ float bands=.55+.48*fb(vec2(b*44.,b*6.))+.1*sin(137.*b)+.044*sin(317.*b);
+ float rim=pow(1.-abs(dot(norm,d)),3.);
+ vec3 lit=mix(vec3(.81,.78,.68),vec3(.36,.68,.89),night);
+ vec3 stone=mix(mix(vec3(.095,.17,.23),vec3(.016,.029,.074),night),lit,smoothstep(-.34,.85,dot(norm,sun))*bands);
+ stone+=vec3(.12,.087,.12)*fb(vec2(b*56.,norm.x*2.))*(.94-.51*night);
+ stone+=vec3(.34,.65,.95)*rim*(.32+night*.44);
+ col=mix(col,stone,atmo);
  }
  if(a>0.&&rad>1.32&&rad<2.75&&(r>R||a<front)){
- float grain=.32+.45*N(vec2(rad*21.,0))+.08*sin(rad*84.);
+ float grain=.36+.41*N(vec2(rad*21.,0))+.08*sin(rad*84.);
  grain*=smoothstep(1.32,1.55,rad)*(1.-smoothstep(2.42,2.75,rad))*smoothstep(.008,.04,abs(rad-2.15));
- col=mix(col,vec3(1.,.842,.67),grain*atmo);
+ vec3 ring=mix(vec3(.97,.9,.80),mix(vec3(.39,.61,1.),vec3(.97,.76,.89),N(vec2(rad*6.,1.))),night);
+ col=mix(col,ring,grain*atmo);
  }}
- float storm=smoothstep(.04,.91,d.x*.85+d.z*.58);
  vec2 p=d.xz/(h+.12)*1.2+vec2(t*.016,0.);
  float f=.85*fb(p+fb(p*2.))+.15*fb(p*9.+fb(p*2.));
  float cloud=smoothstep(.54-storm*.29,.78-storm*.26,f)*smoothstep(.015,.15,h);
- col=mix(col,mix(vec3(.99,.82,.66),vec3(.105,.16,.22)+flash*.36,storm)*(.62+.6*f),cloud*.91*smoothstep(.13,.32,length(d-center)));
+ vec3 clouds=mix(mix(vec3(.95,.935,.91),vec3(.15,.21,.26),storm),vec3(.067,.106,.189)+s*s*.075,night);
+ col=mix(col,(clouds+flash*.36*storm)*(.62+.6*f),cloud*(.91-night*.43)*smoothstep(.13,.32,length(d-center)));
  float dust=fb(d.xz*6.+vec2(t*.055,h*9.));
- col=mix(col,vec3(.53,.35,.26)+dust*.21+flash*.13,storm*(1.-smoothstep(.02,.12+dust*.37,h)));
+ col=mix(col,mix(vec3(.49,.46,.45)+dust*.21,vec3(.055,.081,.14)+dust*.061,night)+flash*.13,storm*(1.-smoothstep(.02,.12+dust*.37,h)));
  gl_FragColor=vec4(col,1.);
-}`,
+}
+`,
           }),
         );
         scene.add(sky);
@@ -672,7 +929,7 @@ void main(){
               T.ShaderLib.shadow.fragmentShader.split("void main()")[0] +
               noise +
               `
-uniform sampler2D shade,soil,relief;varying vec3 m;
+uniform float twilight;uniform vec3 lamps[3],lampRGB[3];uniform sampler2D shade,soil,relief;varying vec3 m;
 void main(){
  float dist=distance(v,cameraPosition);
  vec3 view=normalize(v-cameraPosition),normal=normalize(m);
@@ -687,8 +944,10 @@ void main(){
  float beds=v.y*2.4+.72*g+1.1*sin(v.x*.058+v.z*.031);
  float strata=.64*N(vec2(beds,0.))+.36*N(vec2(beds*4.8,0.));
  float ripples=cos(v.x*14.+v.z*7.+g*12.)*detail;
- vec3 sand=mix(vec3(.70,.40,.23),vec3(1.,.775,.51),g);
- vec3 shale=mix(vec3(.22,.127,.112),vec3(.74,.419,.251),strata);
+ vec3 sand=mix(vec3(.55,.412,.343),vec3(.89,.82,.735),g);
+ float saline=smoothstep(.36,.74,fb(v.xz*.037+3.));
+ sand=mix(sand,vec3(.56,.68,.71)*(.8+.32*g),saline*.72);
+ vec3 shale=mix(vec3(.181,.155,.186),vec3(.66,.455,.37),strata);
  vec3 base=mix(sand,shale,rock);
  base*=clamp(.38+grain*vec3(1.05,1.28,1.48),.44,1.48);
  vec3 bn=normalize(normal+vec3(bumps.x*.63+.065*ripples,0.,-bumps.y*.63)*detail);
@@ -696,16 +955,25 @@ void main(){
  float sh=mix(getShadowMask(),1.,smoothstep(19.,29.,dist));
  float ao=texture2D(shade,.5+v.xz/204.8).r;
  float cloudShade=smoothstep(.34,.68,fb(v.xz*.024+vec2(.016*t,0.)));
- vec3 col=base*(vec3(.49,.48,.55)*(.63+.37*normal.y)*mix(.38,1.,ao)+
-   sh*(1.-.36*cloudShade)*vec3(1.33,1.07,.79)*sqrt(diffuse));
+ vec3 ambient=mix(vec3(.44,.49,.59),vec3(.108,.166,.305),night);
+ vec3 direct=mix(vec3(1.18,1.09,.98),vec3(.28,.51,.86),night);
+ vec3 col=base*(ambient*(.63+.37*normal.y)*mix(.38,1.,ao)+
+   sh*(1.-.36*cloudShade)*direct*sqrt(diffuse));
  col+=.035*detail*pow(max(0.,dot(reflect(view,bn),sun)),12.)*sh;
  float storm=smoothstep(.04,.91,view.x*.85+view.z*.58);
- vec3 haze=mix(vec3(.99,.69,.49),vec3(.61,.44,.35)+flash*.13,storm);
+ vec3 haze=mix(mix(vec3(.868,.786,.725),vec3(.63,.69,.731),twilight),vec3(.54,.54,.56),storm);
+ haze=mix(haze,vec3(.107,.169,.271)+storm*vec3(-.03,-.04,-.105),night)+flash*.125*storm;
+ for(int j=0;j<3;j++){
+  vec3 delta=lamps[j]-v;
+  float falloff=max(0.,dot(bn,normalize(delta)))/(1.+dot(delta,delta)*.37);
+  col+=lampRGB[j]*base*falloff*mix(.45,1.,ao);
+ }
  float drift=fb(vec2(v.x*.084+t*.08,v.z*.34));
  float veil=1.-exp(-dist*(.006+storm*.009)*(.86+.32*drift));
  col=mix(col,haze,veil);
  gl_FragColor=vec4(col,1.);
-}`,
+}
+`,
           }),
         );
         ground.receiveShadow = true;
@@ -730,7 +998,8 @@ void main(){
         light.shadow.camera.updateProjectionMatrix();
         light.shadow.bias = -0.00024;
         light.shadow.normalBias = 0.025;
-        scene.add(light, light.target, new T.HemisphereLight(0xfff4e8, 0xd9845d, 0.85));
+        const hemi = new T.HemisphereLight(0xffffff, 0x8590a1, 0.8);
+        scene.add(light, light.target, hemi);
         // A sky probe matching the local sun, sand and horizon gives metal a warm reflected edge.
         const probe = document.createElement("canvas");
         probe.width = 512;
@@ -807,7 +1076,7 @@ void main(){
           dummy.scale.set(r, r * (0.24 + rand() * 0.5), r * 0.75);
           dummy.updateMatrix();
           rocks.setMatrixAt(i, dummy.matrix);
-          rocks.setColorAt(i, new T.Color(0xb18465).multiplyScalar(0.38 + rand()));
+          rocks.setColorAt(i, new T.Color(0x9b8c86).multiplyScalar(0.38 + rand()));
         }
         scene.add(rocks);
         const flora = [],
@@ -833,7 +1102,7 @@ void main(){
         const blades = new T.InstancedMesh(
           leaf,
           new T.MeshStandardMaterial({ roughness: 0.5, vertexColors: true, side: T.DoubleSide }),
-          9 * 184,
+          9 * 207,
         );
         scene.add(blades);
         blades.frustumCulled = false;
@@ -1355,7 +1624,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           elapsed += dt;
           if (elapsed >= nextCheck) {
             nextCheck = elapsed + 45;
-            if (!seen && !flight && active !== 3 && active !== 7 && Math.random() < 0.1)
+            if (!seen && !flight && active !== 3 && active !== 7 && active !== 8 && Math.random() < 0.1)
               appearance = { time: elapsed, angle: yaw };
           }
           if (!appearance) {
@@ -1513,7 +1782,514 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           1,
         );
         splash.rotation.x = -Math.PI / 2;
-        const activeSince = Array(8).fill(-100);
+        const metals = new Set([
+          stoneMat,
+          basalt,
+          brass,
+          bone,
+          rust,
+          black,
+          shell,
+          velvet,
+          blades.material,
+          ...prisms,
+        ]);
+        // Lumen Vale. Each flower has two layered whorls of curved petals.
+        // The same light and wave uniforms drive the petals and the living ground.
+        const garden = roots[4],
+          beam = { value: new T.Vector3(0, 1, 3) },
+          hand = { value: 0 },
+          touch = { value: new T.Vector3() },
+          touchTime = { value: -40 };
+        const undergrowth = { t: clock, night, beam, hand, touch, touchTime };
+        const fieldCode = `
+ uniform float t,night,hand,touchTime;
+ uniform vec3 beam,touch;
+ float respond(vec3 p){
+  float age=max(0.,t-touchTime);
+  float wave=length((p-touch)*vec3(1.,.48,1.))-age*3.6;
+  return hand*exp(-.85*dot(p-beam,p-beam))+exp(-wave*wave*1.62)*exp(-age*.46);
+ }
+`;
+        const gardenMat = new T.ShaderMaterial({
+          uniforms: undergrowth,
+          side: T.DoubleSide,
+          vertexShader:
+            fieldCode +
+            `
+ attribute vec3 root; attribute vec3 pattern;
+ varying vec3 signal;varying vec3 coord;varying vec3 norm;varying float response;
+ void main(){
+  float m=max(respond(root),respond(position));
+  vec3 p=position;vec3 span=position-root;
+  float u=uv.y;
+  p.xz+=span.xz*u*(.36*m+night*.10+.035*sin(t*1.7+root.x));
+  p.y-=u*u*m*.32*length(span);
+  p.x+=.055*u*sin(1.55*t+root.z+root.x);
+  signal=pattern;coord=vec3(uv,root.x);norm=normal;
+  response=m;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+ }`,
+          fragmentShader:
+            fieldCode +
+            `
+ varying vec3 signal;varying vec3 coord;varying vec3 norm;varying float response;
+ void main(){
+  float s=abs(coord.x*2.-1.),u=coord.y;
+  float vein=pow(.5+.5*cos(s*21.-u*7.),12.);
+  float edge=smoothstep(.75,.99,s)+smoothstep(.88,1.,u);
+  float core=pow(1.-u,3.);
+  float light=.55+.45*abs(dot(normalize(norm),normalize(vec3(.4,.8,.55))));
+  float pulse=.81+.19*sin(t*2.2-u*4.+coord.z);
+  vec3 dye=mix(signal,vec3(.61,1.,.94),clamp(response*.66,0.,1.));
+  vec3 membrane=mix(vec3(.035,.121,.14),dye,.34+u*.27)*light*(1.-night*.42);
+  vec3 col=membrane+dye*(.22+night*.78+response*1.1)*pulse*(.2+.67*edge+.39*vein+.84*core);
+  float fog=smoothstep(17.,77.,distance(cameraPosition,vec3(-52.,4.,-59.)));
+gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186),night),fog),1.);
+ }`,
+        });
+        const verts = [],
+          uvs = [],
+          rootData = [],
+          hues = [],
+          indices = [],
+          buds = [];
+        function petal(x, y, z, a, size, rise, color) {
+          const first = verts.length / 3;
+          for (let j = 0; j <= 12; j++) {
+            const v = j / 12,
+              w = size * (0.012 + 0.21 * Math.pow(sin(v * Math.PI), 0.69));
+            for (let k = 0; k <= 6; k++) {
+              const u = k / 6,
+                b = u * 2 - 1,
+                d = v * size * (0.88 + 0.1 * cos(v * 3)),
+                side = w * b;
+              verts.push(
+                x + cos(a) * d - sin(a) * side,
+                y + size * (v * rise + 0.31 * sin(v * 3.9) + b * b * 0.11 * sin(v * Math.PI)),
+                z + sin(a) * d + cos(a) * side,
+              );
+              uvs.push(u, v);
+              rootData.push(x, y, z);
+              hues.push(...color);
+              const p = first + j * 7 + k;
+              if (j && k) indices.push(p - 8, p - 7, p, p - 8, p, p - 1);
+            }
+          }
+        }
+        const stemMat = alloy(0x275858, 0.09),
+          bulbMat = new T.MeshBasicMaterial({ color: 0xc4fff7 });
+        const accents = [
+          [0.12, 0.88, 0.88],
+          [0.32, 0.47, 1],
+          [0.96, 0.26, 0.66],
+          [0.42, 1, 0.65],
+        ];
+        function flower(x, z, h, size, type) {
+          const topX = x + 0.22 * h * sin(z * 2),
+            topZ = z + 0.16 * h * cos(x);
+          const stalk = line(
+            garden,
+            stemMat,
+            [
+              [x, 0, z],
+              [x - 0.1 * h, h * 0.43, z + 0.2],
+              [topX, h * 0.78, topZ - 0.13],
+              [topX, h, topZ],
+            ],
+            0.039 * size + 0.018,
+          );
+          stalk.castShadow = true;
+          for (let j = 0; j < 13; j++) {
+            const inner = j > 7,
+              a = j * 2.4 + x;
+            petal(
+              topX,
+              h,
+              topZ,
+              a,
+              size * (inner ? 0.63 : 1) * (0.82 + 0.28 * rand()),
+              (inner ? 1.08 : 0.22) + rand() * 0.29,
+              accents[type],
+            );
+          }
+          for (let j = 0; j < 5; j++)
+            petal(
+              x,
+              0.05,
+              z,
+              j * 2.4 + z,
+              0.58 * size + 0.24,
+              0.54 + rand() * 0.68,
+              [0.052, 0.48, 0.42],
+            );
+          const head = part(
+            garden,
+            ball,
+            bulbMat,
+            topX,
+            h + 0.135 * size,
+            topZ,
+            0.14 * size,
+            0.26 * size,
+            0.14 * size,
+          );
+          buds.push({ head, size, type });
+          shadow(garden.position.x + x, garden.position.z + z, 0.8 * size);
+        }
+        [
+          [-3, 2.1, 3.35, 1.33, 0],
+          [2.95, 1.35, 3.67, 1.59, 2],
+          [-1.1, 1.65, 1.57, 1.05, 2],
+          [0.85, 2.1, 1.06, 0.9, 0],
+          [0.06, -2, 3.48, 1.08, 1],
+          [-3.6, 3.7, 1.63, 1.04, 1],
+          [2.1, 4.05, 1.47, 0.99, 3],
+          [-0.08, 4.37, 0.56, 0.53, 1],
+        ].forEach((a) => flower(...a));
+        for (let i = 0; i < 25; i++) {
+          const a = i * 2.4,
+            rad = 5.55 + rand() * 2.4;
+          const x = rad * cos(a),
+            z = rad * sin(a) * 0.78,
+            h = 1 + rand() * 2.7,
+            size = 0.47 + rand() * 0.71;
+          if (z > 3.7 && Math.abs(x) < 3.15) continue;
+          flower(x, z, h, size, i % 4);
+        }
+        // Spiral fern fronds share the responsive ground shader.
+        const fernRows = [];
+        for (let j = 0; j < 15; j++) {
+          const x = (j % 2 ? 1 : -1) * (0.78 + rand() * 4.95),
+            z = -1 + rand() * 5.8;
+          const h = 0.6 + rand() * 1.38;
+          for (let f = 0; f < 3; f++) {
+            const a = f * 2.1 + j,
+              points = [];
+            for (let k = 0; k < 15; k++) {
+              const v = k / 14,
+                rad = 0.15 + 0.51 * v,
+                turn = a + v * 1.25;
+              const px = x + rad * cos(turn),
+                pz = z + rad * sin(turn);
+              const py = h * (v - 0.38 * v ** 4);
+              points.push([px, py, pz]);
+              if (k > 1)
+                for (const sign of [-1, 1])
+                  petal(
+                    px,
+                    py,
+                    pz,
+                    turn + sign * 1.34,
+                    (0.08 + 0.32 * sin(v * 3.08)) * (0.6 + h * 0.35),
+                    0.21,
+                    [0.25, 0.73, 0.6],
+                  );
+            }
+            fernRows.push(points);
+          }
+        }
+        const frondData = [];
+        for (const row of fernRows)
+          for (let i = 1; i < row.length; i++) frondData.push(...row[i - 1], ...row[i]);
+        const frondLines = new T.BufferGeometry();
+        frondLines.setAttribute("position", new T.Float32BufferAttribute(frondData, 3));
+        const fronds = new T.LineSegments(frondLines, new T.LineBasicMaterial({ color: 0x60b496 }));
+        fronds.raycast = () => {};
+        garden.add(fronds);
+
+        const flowers = new T.BufferGeometry();
+        for (const [label, values, count] of [
+          ["position", verts, 3],
+          ["uv", uvs, 2],
+          ["root", rootData, 3],
+          ["pattern", hues, 3],
+        ])
+          flowers.setAttribute(label, new T.Float32BufferAttribute(values, count));
+        flowers.setIndex(indices);
+        flowers.computeVertexNormals();
+        const bloomMesh = part(garden, flowers, gardenMat, 0, 0, 0);
+        bloomMesh.castShadow = true;
+        const carpet = new T.ShaderMaterial({
+          uniforms: undergrowth,
+          vertexShader:
+            fieldCode +
+            `
+ varying float gain;varying float seed;varying vec3 m;
+ void main(){
+ vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
+ gain=respond(p);seed=fract(sin(dot(instanceMatrix[3].xz,vec2(81.2,23.17)))*711.1);
+ p.y+=gain*.088+night*.02;
+ m=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+ }`,
+          fragmentShader:
+            fieldCode +
+            `
+ varying float gain;varying float seed;varying vec3 m;
+ void main(){
+ float lum=.42+.36*sin(seed*5.+t*.8);
+ vec3 tint=mix(vec3(.018,.16,.17),vec3(.07,.65,.44),seed);
+ vec3 c=tint*(.41+lum*.61)*(.48+.52*m.y);
+ c+=vec3(.19,.98,.76)*(gain*.91+night*pow(seed,15.)*lum);
+ gl_FragColor=vec4(c,1.);
+ }`,
+        });
+        const moss = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), carpet, 4700);
+        let count = 0;
+        for (let j = 0; j < 4700; j++) {
+          const x = rand() * 13 - 6.5,
+            z = rand() * 10 - 4;
+          if (n(x * 0.54 + 11, z * 0.66 + 1) + 0.25 * sin(z * 2 + x) < 0.33) continue;
+          const r = 0.055 + rand() * 0.16;
+          dummy.position.set(x, 0.014 + 0.15 * n(x * 1.8, z * 2), z);
+          dummy.rotation.set(0, x, 0);
+          dummy.scale.set(r, r * 0.75, r);
+          dummy.updateMatrix();
+          moss.setMatrixAt(count++, dummy.matrix);
+        }
+        moss.count = count;
+        garden.add(moss);
+        // The visual petals flex on the GPU. Stable pick volumes cover the full sweep of each bloom.
+        const groveHitMaterial = new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide });
+        const fieldTargets = [];
+        for (const { head, size } of buds) {
+          const p = head.position;
+          fieldTargets.push(
+            part(
+              garden,
+              ball,
+              groveHitMaterial,
+              p.x,
+              p.y + 0.08 * size,
+              p.z,
+              0.86 * size,
+              0.56 * size,
+              0.86 * size,
+            ),
+          );
+        }
+        const mossTarget = part(garden, new T.PlaneGeometry(13, 10), groveHitMaterial, 0, 0.18, 1);
+        mossTarget.rotation.x = -Math.PI / 2;
+        fieldTargets.push(mossTarget, bloomMesh);
+        const spores = new T.BufferGeometry(),
+          specks = [];
+        for (let i = 0; i < 640; i++) specks.push(rand() * 15 - 7.5, rand() ** 2 * 5, rand() * 12 - 6);
+        spores.setAttribute("position", new T.Float32BufferAttribute(specks, 3));
+        const pollen = new T.Points(
+          spores,
+          new T.PointsMaterial({
+            size: 0.021,
+            color: 0xcaffcd,
+            transparent: true,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+          }),
+        );
+        pollen.raycast = () => {};
+        garden.add(pollen);
+        // Soft optical halos share a radial texture. A small fixed pool of lights follows the current landing.
+        const haloCanvas = document.createElement("canvas");
+        haloCanvas.width = haloCanvas.height = 128;
+        const hx = haloCanvas.getContext("2d"),
+          rad = hx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        for (const [at, color] of [
+          [0, "#ffffffff"],
+          [0.09, "#ffffff99"],
+          [0.26, "#ffffff44"],
+          [0.57, "#ffffff12"],
+          [1, "#ffffff00"],
+        ])
+          rad.addColorStop(at, color);
+        hx.fillStyle = rad;
+        hx.fillRect(0, 0, 128, 128);
+        const haloTex = new T.CanvasTexture(haloCanvas);
+        function halo(parent, position, color, size) {
+          const s = new T.Sprite(
+            new T.SpriteMaterial({
+              map: haloTex,
+              color,
+              transparent: true,
+              depthWrite: false,
+              blending: T.AdditiveBlending,
+            }),
+          );
+          s.raycast = () => {};
+          s.position.copy(position);
+          s.scale.setScalar(size);
+          parent.add(s);
+          return s;
+        }
+        for (const b of buds)
+          b.aura = halo(
+            garden,
+            b.head.position,
+            [0x52fff7, 0x7b89ff, 0xff66c6, 0x52ff94][b.type],
+            b.size * 1.74,
+          );
+        const fixtures = [];
+        for (const [root, x, y, z, c] of [
+          [yard, -1, 1.61, 0.61, 0xff573d],
+          [yard, 2.1, 2.15, -0.29, 0x73f7ff],
+          [tower, 1.66, 1.4, 3.5, 0x58f9ff],
+          [vault, -2.51, 2.4, 1, 0x50fafa],
+          [vault, 2.5, 2.25, -0.81, 0x6cffff],
+          [spring, 0, 0.25, 0, 0xb165ff],
+        ]) {
+          const aura = halo(root, new T.Vector3(x, y, z), c, root === spring ? 7 : 2.6);
+          fixtures.push(aura);
+        }
+        for (const root of [tower, yard]) {
+          for (const side of [-1, 1]) {
+            const x = side * 3.73,
+              z = 2.6;
+            box(root, black, x, 0.54, z, 0.14, 1.14, 0.15);
+            const led = box(root, side === 1 ? ice : hot, x, 1.1, z, 0.146, 0.24, 0.16);
+            fixtures.push(halo(root, led.position, side === 1 ? 0x32ffff : 0xff6851, 1.67));
+          }
+        }
+        const localLights = [0, 1, 2].map(() => {
+          const light = new T.PointLight(0xffffff, 0, 10, 2);
+          scene.add(light);
+          return light;
+        });
+        const lampLayouts = [
+          [
+            [-3.14, 1.34, -3.6, 0x36dfcf],
+            [3.5, 1.25, -3.2, 0x786bfa],
+          ],
+          [
+            [-1, 1.25, -6, 0x28bfff],
+            [1, 2, -8, 0x63ffd5],
+          ],
+          [],
+          [],
+          [
+            [-2.7, 2, -6, 0x39eefc],
+            [3.4, 2, -6, 0x8462ff],
+          ],
+          [
+            [-1, 1.9, -5.7, 0xff652b],
+            [3, 2.6, -6, 0x50eaff],
+          ],
+          [
+            [1.72, 1.75, -4, 0x58e6ff],
+            [-3, 2.45, -6, 0xe54991],
+          ],
+          [
+            [0, 1, -8, 0x8960ff],
+            [-3, 1.1, -7, 0x3ce7ff],
+          ],
+          [
+            [-2.3, 2, -6, 0x38efd7],
+            [2.6, 2, -5, 0xff419f],
+          ],
+        ];
+        const nightFog = new T.Color(0x203054),
+          dayFog = new T.Color(0xc9cbd5);
+        let dark = true,
+          lastMove = -12;
+        function touchGrove(point) {
+          touch.value.copy(point);
+          touchTime.value = performance.now() * 0.001;
+          beam.value.copy(point);
+          lastMove = touchTime.value;
+          const f = [392, 493.88, 587.33, 739.99, 880][
+            T.MathUtils.clamp(Math.floor(point.x * 0.56 + 2.5), 0, 4)
+          ];
+          if (ac?.state === "running") {
+            positionLandmark();
+            voice(landmark || air, f, 2.65, 0.082, 0, 0, 0.012);
+            voice(air, f * 1.5, 2, 0.028, -0.46, 0.15, 0.012);
+          }
+        }
+        function handleGardenPointer(e) {
+          if (active !== 8 || flight || relay.open || drag) return;
+          const now = performance.now() * 0.001;
+          if (now - lastMove < 0.033) return;
+          const hit = targetAt(e, false);
+          if (hit?.obj === garden) {
+            beam.value.copy(hit.hit.point).sub(garden.position);
+            lastMove = now;
+          }
+        }
+        canvas.addEventListener("pointermove", handleGardenPointer);
+        canvas.addEventListener("pointerdown", handleGardenPointer);
+        function setPhase() {
+          dark = !dark;
+          $("#phase").setAttribute("aria-pressed", String(dark));
+          $("#phase").textContent = dark ? "Daylight" : "Night";
+          if (ac?.state === "running") voice(air, dark ? 329.63 : 493.88, 2.1, 0.042, 0.26, 0, 0.045);
+        }
+        $("#phase").onclick = setPhase;
+        $("#garden").onclick = () => travel(8);
+        function illuminate(t, dt) {
+          const k = night.value;
+          scene.fog.color.copy(dayFog).lerp(nightFog, k);
+          light.color.setRGB(1 - 0.62 * k, 0.93 - 0.34 * k, 0.81 + 0.19 * k);
+          hemi.color.setRGB(0.83 - 0.66 * k, 0.92 - 0.65 * k, 1 - 0.45 * k);
+          hemi.groundColor.setRGB(0.47 - 0.417 * k, 0.31 - 0.261 * k, 0.28 - 0.146 * k);
+          hemi.intensity = 0.83 - k * 0.46;
+          dust.material.color.setRGB(1 - k * 0.53, 0.87, 0.74 + k * 0.26);
+          dust.material.opacity = 0.34 + k * 0.33;
+          for (const m of metals) m.envMapIntensity = 0.87 - k * 0.79;
+          blades.material.emissive.setRGB(0.002 * k, 0.032 * k, 0.038 * k);
+          velvet.emissive.setRGB(0.018 * k, 0.06 * k, 0.069 * k);
+          fixtures.forEach(
+            (s, j) => (s.material.opacity = (0.08 + 0.75 * k) * (0.91 + 0.09 * sin(2 * t + j))),
+          );
+          hand.value = mix(
+            hand.value,
+            active === 8 && !flight && t - lastMove < 1.7 ? 1 : 0,
+            1 - Math.exp(-dt * 6),
+          );
+          if (garden.visible) {
+            pollen.position.set(0.47 * sin(0.31 * t), 0.15 + 0.12 * sin(0.54 * t), 0.51 * cos(0.25 * t));
+            const proximity =
+              1 - smooth(T.MathUtils.clamp((cam.position.distanceTo(garden.position) - 14) / 43, 0, 1));
+            pollen.material.opacity = (0.34 + 0.49 * k + 0.14 * sin(t)) * proximity;
+            for (const b of buds) {
+              const d = b.head.position.distanceTo(beam.value);
+              const impulse = Math.exp(
+                -((b.head.position.distanceTo(touch.value) - (t - touchTime.value) * 3.6) ** 2),
+              );
+              const live = hand.value * Math.exp(-d * d * 0.65) + impulse;
+              b.aura.material.opacity =
+                proximity * (0.23 + 0.48 * k + 0.21 * sin(t * 1.9 + b.head.position.x) + 0.47 * live);
+              b.aura.scale.setScalar(b.size * (1.75 + live * 1.3));
+              b.head.scale.y = b.size * (0.26 + 0.22 * live);
+            }
+          }
+          const [_, x, z, a] = stops[active],
+            fade = Math.max(0, 1 - Math.hypot(cam.position.x - x, cam.position.z - z) / 20);
+          for (let j = 0; j < 3; j++) {
+            const l = localLights[j],
+              def = lampLayouts[active][j];
+            let power = 0;
+            if (def) {
+              const [dx, h, dz, c] = def;
+              l.position.set(
+                x + cos(a) * dx - sin(a) * dz,
+                height(x, z) + h,
+                z + sin(a) * dx + cos(a) * dz,
+              );
+              l.color.set(c);
+              power = (active === 8 ? 0.32 : 0.03) + k * 0.79;
+              if (active === 1) power += prisms[j * 3].emissiveIntensity * 0.4;
+              if (active === 5 && j === 0) power *= 0.8 + spin * 0.26;
+            }
+            if (j === 2 && active === 8) {
+              l.position.copy(garden.position).add(beam.value);
+              l.position.y += 1;
+              l.color.set(0x87ffe2);
+              power = hand.value * 1.72;
+            }
+            l.intensity = power * fade * 8;
+            lamps[j].copy(l.position);
+            lampRGB[j].copy(l.color).multiplyScalar(power * fade * 2.6);
+          }
+        }
+
+        const activeSince = Array(stops.length).fill(-100);
         let scope = false,
           aim = null,
           savedView,
@@ -1532,7 +2308,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           lastChime = -1;
         }
         function sound(f, finish, duration, level = 0.05) {
-          if (ac?.state === "running") tone(pan, f, finish, duration, level);
+          if (ac?.state === "running") tone(landmark || pan, f, finish, duration, level);
         }
         function interact(hit) {
           if (flight || relay.open) return;
@@ -1540,18 +2316,20 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           activeSince[active] = performance.now() * 0.001;
           if (!hit && active !== 3 && active !== 6) {
             const angle = stops[active][3],
-              tilt = [0.14, 0.055, 0.15, 0, 0.06, -0.05, 0, -0.22][active];
+              tilt = [0.14, 0.055, 0.15, 0, 0.06, -0.05, 0, -0.22, -0.055][active];
             aim = [angle, tilt];
             zoom = 65;
           }
           switch (active) {
             case 0:
+              gust(1.5, 1320, 0.34, -0.68);
               sound(480, 970, 1.5);
               break;
             case 1:
               lastChime = -1;
               break;
             case 2:
+              gust(4.6, 252, 1.24, 0.49);
               sound(99, 31, 4, 0.14);
               break;
             case 3:
@@ -1571,11 +2349,17 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
               sound(field ? 130 : 392, field ? 392 : 130, 2);
               break;
             case 5:
+              gust(4.5, 540, 0.65, -0.52);
               sound(58, 179, 3, 0.075);
               break;
             case 6:
               openRelay();
               return;
+            case 8: {
+              const pos = hit ? hit.point.clone().sub(garden.position) : new T.Vector3(0, 0.4, 3.4);
+              touchGrove(pos);
+              break;
+            }
             case 7: {
               const u = splash.material.uniforms;
               if (hit?.uv && (hit.object === lake || hit.object === splash))
@@ -1606,7 +2390,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           strike.visible = pulse > 0.015;
           lightning.opacity = Math.sqrt(pulse);
           flash.value = Math.max(flash.value, pulse * 2.4);
-          light.intensity = 3.15 + pulse * 3;
+          light.intensity = mix(2.85, 1.12, night.value) + pulse * 3;
           const strength = veil.material.uniforms.strength;
           strength.value = mix(strength.value, field ? 1 : 0, 1 - Math.exp(-dt * 3));
           veil.visible = strength.value > 0.005;
@@ -1642,12 +2426,16 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             document.body.classList.remove("scope");
           }
           if (active !== i) {
+            hand.value = 0;
+            lastMove = -12;
             resetView();
             order = null;
             complete = false;
             beacon.material = hot;
           }
           active = i;
+          $("#garden").setAttribute("aria-pressed", String(i === 8));
+          gust(1.78, 960, 0.32, -0.74);
           flight = {
             x: cam.position.x,
             z: cam.position.z,
@@ -1723,57 +2511,244 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         let ac,
           air,
           pad,
-          filter,
           pan,
+          ambience,
+          master,
+          echo,
+          noiseBuffer,
+          landmark,
+          windLayers = [],
           next = 0,
-          note = 0;
+          note = 0,
+          nextLife = 0;
+        const localSource = new T.Vector3(),
+          headRotation = new T.Quaternion();
+        function positionLandmark() {
+          if (!landmark) return;
+          const [, x, z, a] = stops[active];
+          localSource.set(x + 7 * sin(a), height(x, z) + 2, z - 7 * cos(a));
+          if (active === 8) localSource.copy(garden.position).add(beam.value);
+          localSource.sub(cam.position).applyQuaternion(headRotation.copy(cam.quaternion).invert());
+          if (landmark.positionX) {
+            const time = ac.currentTime;
+            landmark.positionX.setTargetAtTime(localSource.x, time, 0.038);
+            landmark.positionY.setTargetAtTime(localSource.y, time, 0.038);
+            landmark.positionZ.setTargetAtTime(localSource.z, time, 0.038);
+          } else landmark.setPosition(localSource.x, localSource.y, localSource.z);
+        }
         function volume() {
           if (!ac) return;
-          air.gain.setTargetAtTime($("#wind").value / 100, ac.currentTime, 0.05);
-          pad.gain.setTargetAtTime($("#music").value / 100, ac.currentTime, 0.05);
+          for (const [id, bus] of [
+            ["wind", ambience],
+            ["music", pad],
+            ["fx", air],
+          ])
+            bus.gain.setTargetAtTime($("#" + id).value / 100, ac.currentTime, 0.045);
         }
-        $("#wind").oninput = $("#music").oninput = volume;
+        for (const id of ["wind", "music", "fx"]) $("#" + id).oninput = volume;
         function initAudio() {
           ac = new AudioContext();
+          master = ac.createDynamicsCompressor();
+          master.threshold.value = -13;
+          master.knee.value = 12;
+          master.ratio.value = 5;
+          master.attack.value = 0.005;
+          master.release.value = 0.24;
+          const trim = ac.createGain();
+          trim.gain.value = 1.46;
+          master.connect(trim).connect(ac.destination);
           air = ac.createGain();
           pad = ac.createGain();
+          ambience = ac.createGain();
           pan = ac.createStereoPanner();
           pan.connect(air);
-          air.connect(ac.destination);
-          pad.connect(ac.destination);
-          const buf = ac.createBuffer(1, ac.sampleRate * 8, ac.sampleRate),
-            data = buf.getChannelData(0);
-          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-          const source = ac.createBufferSource();
-          source.buffer = buf;
-          source.loop = true;
-          filter = ac.createBiquadFilter();
-          filter.type = "lowpass";
-          source.connect(filter).connect(pan);
-          source.start();
+          if (ac.createPanner) {
+            landmark = ac.createPanner();
+            landmark.panningModel = "HRTF";
+            landmark.distanceModel = "inverse";
+            landmark.refDistance = 6;
+            landmark.rolloffFactor = 0.52;
+            landmark.connect(air);
+            positionLandmark();
+          }
+          const ir = ac.createBuffer(2, Math.floor(ac.sampleRate * 2.85), ac.sampleRate);
+          for (let c = 0; c < 2; c++) {
+            const data = ir.getChannelData(c);
+            for (let i = 0; i < data.length; i++) {
+              const sec = i / ac.sampleRate;
+              data[i] =
+                sec < 0.025
+                  ? 0
+                  : (2 * Math.random() - 1) * Math.exp(-sec * 2.05) * (0.72 + 0.27 * cos(sec * 43 + c));
+            }
+          }
+          echo = ac.createConvolver();
+          echo.buffer = ir;
+          echo.connect(master);
+          for (const [bus, wet] of [
+            [air, 0.29],
+            [pad, 0.37],
+            [ambience, 0.13],
+          ]) {
+            const send = ac.createGain();
+            send.gain.value = wet;
+            bus.connect(send).connect(echo);
+            bus.connect(master);
+            bus.gain.value = 0;
+          }
           volume();
+          noiseBuffer = ac.createBuffer(1, ac.sampleRate * 9, ac.sampleRate);
+          const buf = noiseBuffer.getChannelData(0);
+          for (let j = 0; j < buf.length; j++) buf[j] = Math.random() * 2 - 1;
+          for (let i = 0; i < 4; i++) {
+            const src = ac.createBufferSource(),
+              f = ac.createBiquadFilter(),
+              g = ac.createGain(),
+              p = ac.createStereoPanner();
+            f.type = i === 3 ? "bandpass" : "lowpass";
+            f.Q.value = 0.54;
+            f.frequency.value = 270;
+            g.gain.value = 0;
+            src.buffer = noiseBuffer;
+            src.loop = true;
+            src.playbackRate.value = 0.7 + i * 0.12;
+            src.connect(f).connect(g).connect(p).connect(ambience);
+            src.start(0, i * 1.77);
+            windLayers.push({ f, g, p });
+          }
+        }
+        function voice(
+          bus,
+          f,
+          duration,
+          level,
+          stereo = 0,
+          offset = 0,
+          rise = 0.02,
+          end = f,
+          wave = "sine",
+        ) {
+          const s = ac.currentTime + offset,
+            osc = ac.createOscillator(),
+            g = ac.createGain(),
+            p = ac.createStereoPanner();
+          p.pan.value = Math.max(-1, Math.min(1, stereo));
+          osc.type = wave;
+          osc.frequency.setValueAtTime(f, s);
+          osc.frequency.exponentialRampToValueAtTime(end, s + duration);
+          g.gain.setValueAtTime(0, s);
+          g.gain.linearRampToValueAtTime(level, s + rise);
+          g.gain.exponentialRampToValueAtTime(0.00002, s + duration);
+          osc.connect(g).connect(p).connect(bus);
+          osc.start(s);
+          osc.stop(s + duration + 0.01);
         }
         function tone(bus, f, end, duration, level) {
-          let osc = ac.createOscillator(),
-            gain = ac.createGain(),
-            s = ac.currentTime;
-          osc.frequency.value = f;
-          osc.frequency.exponentialRampToValueAtTime(end, s + duration);
-          gain.gain.setValueAtTime(0, s);
-          gain.gain.linearRampToValueAtTime(level, s + duration * 0.27);
-          gain.gain.exponentialRampToValueAtTime(0.0001, s + duration);
-          osc.connect(gain).connect(bus);
-          osc.start();
-          osc.stop(s + duration);
+          voice(bus, f, duration, level, 0, 0, Math.min(0.08, duration * 0.18), end);
+          voice(bus, f * 2.005, duration * 0.68, level * 0.16, 0.42, 0.016, 0.014, end * 2);
+        }
+        function gust(length, hz, level, dir) {
+          if (ac?.state !== "running") return;
+          const s = ac.currentTime,
+            src = ac.createBufferSource(),
+            g = ac.createGain(),
+            f = ac.createBiquadFilter(),
+            p = ac.createStereoPanner();
+          src.buffer = noiseBuffer;
+          f.type = "lowpass";
+          f.frequency.setValueAtTime(hz, s);
+          f.frequency.exponentialRampToValueAtTime(hz * 0.28, s + length);
+          g.gain.setValueAtTime(0.0001, s);
+          g.gain.linearRampToValueAtTime(level, s + 0.055);
+          g.gain.exponentialRampToValueAtTime(0.0001, s + length);
+          p.pan.setValueAtTime(dir, s);
+          p.pan.linearRampToValueAtTime(-dir * 0.6, s + length);
+          src.connect(f).connect(g).connect(p).connect(air);
+          src.start(s, Math.random() * 3);
+          src.stop(s + length);
+        }
+        function mixWorld(t) {
+          if (ac?.state !== "running") return;
+          const now = ac.currentTime,
+            k = night.value;
+          positionLandmark();
+          pan.pan.setTargetAtTime(0.8 * sin(stops[active][3] - yaw), now, 0.08);
+          windLayers.forEach(({ f, g, p }, i) => {
+            const a = i * 1.83 - yaw + sin(t * 0.12 + i) * 0.39;
+            p.pan.setTargetAtTime(sin(a) * 0.88, now, 0.16);
+            const rock = active === 2 ? 1.8 : active === 8 ? 0.45 : 1;
+            const freq =
+              i === 3
+                ? active === 7
+                  ? 1900
+                  : active === 8
+                    ? 1220
+                    : 660
+                : 160 + 118 * i + sin(t * 0.32 + i) * 87;
+            f.frequency.setTargetAtTime(freq * (1 - 0.23 * k) + flash.value * 185, now, 0.17);
+            g.gain.setTargetAtTime(
+              (i === 3 ? 0.085 : 0.175) * (0.77 + 0.16 * cos(a) + 0.14 * sin(t * 0.6 + i)) * rock,
+              now,
+              0.22,
+            );
+          });
+          if (now >= next) {
+            const chord = [
+              [73.416, 110, 164.814, 246.94],
+              [55, 110, 146.83, 220],
+              [65.406, 98, 146.83, 196],
+              [49, 98, 123.47, 185],
+            ][note % 4];
+            chord.forEach((hz, i) =>
+              voice(
+                pad,
+                hz,
+                13,
+                0.116 - i * 0.013,
+                [-0.14, 0.49, -0.69, 0.69][i],
+                i * 0.29,
+                2.9,
+                hz * (1.002 - 0.001 * i),
+              ),
+            );
+            voice(pad, chord[2] * 2, 6, 0.058, -0.45, 1, 0.042);
+            voice(pad, chord[3] * 2, 6, 0.043, 0.68, 3.15, 0.042);
+            next = now + 7.65;
+            note++;
+          }
+          if (now >= nextLife) {
+            const side = sin(t * 0.67 - yaw);
+            if (active === 8 || active === 7 || active === 0) {
+              const f = active === 8 ? 659 : active === 7 ? 392 : 851;
+              voice(ambience, f, 1.05, 0.036, side, 0, 0.09, f * 1.45);
+              voice(ambience, f * 1.38, 0.83, 0.022, side * 0.78, 0.32, 0.082, f * 0.95);
+            } else if (active === 6 || active === 5)
+              voice(ambience, active === 5 ? 83 : 147, 4.3, 0.047, side, 0, 0.54);
+            nextLife = now + 2.75 + Math.random() * 3.4;
+          }
         }
         $("#power").onclick = async () => {
-          if (!ac) {
-            initAudio();
-            await ac.resume();
-          } else if (ac.state === "running") await ac.suspend();
+          if (!ac) initAudio();
+          if (ac.state === "running" && $("#power").getAttribute("aria-pressed") === "true")
+            await ac.suspend();
           else await ac.resume();
-          $("#power").textContent = ac.state === "running" ? "Mute audio" : "Enable audio";
+          const enabled = ac.state === "running";
+          $("#power").setAttribute("aria-pressed", String(enabled));
+          $("#power").textContent = enabled ? "Mute audio" : "Enable audio";
+          if (enabled) {
+            mixWorld(performance.now() * 0.001);
+            voice(air, 392, 0.9, 0.032, -0.48);
+            voice(air, 587.33, 1.35, 0.032, 0.48, 0.12);
+          }
         };
+        document.addEventListener("click", (e) => {
+          if (
+            ac?.state === "running" &&
+            e.target.closest("button") &&
+            !e.target.closest("#power,#board,#action")
+          )
+            voice(air, 620, 0.115, 0.024, e.clientX / innerWidth - 0.5, 0, 0.006, 890);
+        });
         const relay = $("#relay"),
           board = $("#board"),
           svg = $("#board svg"),
@@ -1941,7 +2916,11 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           );
           cast.far = 1200;
           const nearby =
-            active === 0 ? flock : [[crystals, stormCore, moonTarget, ...roots][active - 1]];
+            active === 0
+              ? flock
+              : active === 8
+                ? fieldTargets
+                : [[crystals, stormCore, moonTarget, ...roots][active - 1]];
           const targets = rover.visible ? [rover, ...nearby] : nearby;
           const hit = cast
             .intersectObjects(targets, true)
@@ -1967,6 +2946,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           const choice = targetAt(e, true);
           if (!choice) return;
           if (choice.obj === rover) {
+            sound(440, 880, 1.15, 0.07);
             seen = true;
             $("#toast").hidden = false;
             setTimeout(() => ($("#toast").hidden = true), 5100);
@@ -1982,6 +2962,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           "A damaged turbine still holds a little charge.",
           "Click the abandoned dish or open the relay.",
           "Click anywhere in the pool to send out a ripple.",
+          "Move the light over the flowers. Touch a bloom or the moss to send a pulse.",
         ];
         function place() {
           const labels = [
@@ -1993,6 +2974,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             "Start turbine",
             complete ? "Read station reply" : "Open relay",
             "Disturb the surface",
+            "Pulse the grove",
           ];
           $("#detail").textContent = scope
             ? "Drag to pan and scroll to adjust magnification."
@@ -2036,6 +3018,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         );
         function frame(now) {
           if (relay.open) {
+            mixWorld(now * 0.001);
             previous = now * 0.001;
             requestAnimationFrame(frame);
             return;
@@ -2044,6 +3027,13 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             dt = Math.min(0.15, Math.max(0, t - previous));
           previous = t;
           clock.value = t;
+          night.value = mix(night.value, dark ? 1 : 0, 1 - Math.exp(-dt * 2.34));
+          if (Math.abs(+dark - night.value) < 0.002) night.value = +dark;
+          twilight.value = mix(
+            twilight.value,
+            [0.1, 0.79, 1, 0.4, 0.15, 0.07, 0.69, 0.93, 0.84][active],
+            1 - Math.exp(-dt * 1.3),
+          );
           flash.value = Math.pow(Math.max(0, sin(t * 0.53)), 32) * 0.46;
           animateSites(t, dt);
           if (flight) {
@@ -2064,7 +3054,19 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             );
             yaw = f.yaw + f.delta * k;
             pitch =
-              mix(f.pitch, active === 3 ? -0.09 : active === 7 ? -0.22 : active === 5 ? -0.05 : 0.1, k) -
+              mix(
+                f.pitch,
+                active === 8
+                  ? -0.055
+                  : active === 3
+                    ? -0.09
+                    : active === 7
+                      ? -0.22
+                      : active === 5
+                        ? -0.05
+                        : 0.1,
+                k,
+              ) -
               0.23 * sin(k * Math.PI);
             if (u >= 1) {
               flight = null;
@@ -2140,30 +3142,18 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           });
           dust.position.x = sin(t * 0.14) * 14;
           dust.position.y = sin(t * 0.36);
-          if (ac?.state === "running") {
-            let facing = (1 + cos(yaw - 2.06)) * 0.5;
-            pan.pan.setTargetAtTime(0.8 * sin(2.06 - yaw), ac.currentTime, 0.1);
-            filter.frequency.setTargetAtTime(
-              290 + 130 * sin(t * 0.63) + facing * 450 + flash.value * 540,
-              ac.currentTime,
-              0.14,
-            );
-            if (ac.currentTime >= next) {
-              let f = [146.83, 220, 293.66, 329.63, 246.94, 185, 220, 164.81][note % 8];
-              tone(pad, f, f * 1.002, 10, 0.092);
-              tone(pad, f / 2, f / 2, 9, 0.06);
-              if (note % 3 === 1) tone(pan, 790, 1280, 0.56, 0.024);
-              next = ac.currentTime + 3.25;
-              note++;
-            }
-          }
-          roots.forEach((root) => (root.visible = root.position.distanceTo(cam.position) < 92));
+          mixWorld(t);
+          roots.forEach(
+            (root) =>
+              (root.visible = root.position.distanceTo(cam.position) < (root === garden ? 64 : 92)),
+          );
           if (active === 7)
             bubbles.forEach((drop, i) => {
               const u = (t * 0.22 + i * 0.618) % 1;
               drop.position.y = 0.11 + u * u * 1.33;
               drop.scale.setScalar(0.03 * sin(Math.PI * u));
             });
+          illuminate(t, dt);
           updateRover(dt);
           updateWater(t);
           refreshLighting();
