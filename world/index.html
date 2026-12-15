@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nobius · The mineral sea</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#112431;color:#fff9e9;font:14px system-ui;overflow:hidden}
+canvas{position:fixed;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#08142166,transparent 20%,transparent 62%,#08121dec);display:flex;flex-direction:column;justify-content:space-between;padding:4vh 4vw}
+header,footer,nav,button,label{display:flex;align-items:center;gap:12px}header,footer{justify-content:space-between}footer{align-items:end}
+strong,small{font:600 12px system-ui;letter-spacing:.38em;text-transform:uppercase}strong{font-size:16px;display:flex;gap:15px;align-items:center}
+i{width:27px;height:27px;border:2px solid;border-radius:100%;position:relative;transform:rotate(-28deg)}i:before{content:'';position:absolute;inset:7px -10px;border:1px solid;border-radius:100%}
+small{font-size:10px;color:#ffdbae}h1{font:normal clamp(38px,5vw,82px)/1 Georgia;margin:.22em 0}
+button,aside{pointer-events:auto;background:#0b1c28aa;border:1px solid #fff5;color:inherit;border-radius:28px;padding:12px 18px;backdrop-filter:blur(14px);font:inherit;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#fff2d9;color:#152534}button:focus-visible{outline:3px solid #ffc17c}
+aside{position:absolute;right:4vw;top:calc(4vh + 58px);border-radius:18px;padding:20px;cursor:auto;background:#0c1d2bec}
+label{justify-content:space-between;margin:13px 0}input{accent-color:#ffd297}#msg{position:fixed;inset:45% 10% auto;text-align:center}
+p{margin:0;color:#eee;font-size:13px}nav{flex-wrap:wrap;gap:7px}#show{position:fixed;right:14px;top:14px;opacity:.35}#show:hover{opacity:1}[hidden]{display:none!important}
+@media(max-width:850px){footer{align-items:start;flex-direction:column;gap:20px}button{padding:10px 12px;font-size:12px}strong{font-size:12px;letter-spacing:.24em}i{width:24px;height:24px}nav{gap:5px}}
+</style></head><body>
+<canvas aria-label="Nobius panorama. Drag or use arrow keys to look around."></canvas>
+<div id="ui" hidden><header><strong><i></i>NOBIUS</strong><nav><button id="mix" aria-expanded="false">♫ &nbsp; Audio</button><button id="hide">Hide controls</button></nav></header>
+<aside hidden><small>Soundscape</small><label>Wind & life <input type="range" value="50" id="wind"></label><label>Music <input type="range" value="30" id="music"></label><button id="power">Enable audio</button></aside>
+<footer><div><small>The mineral sea</small><h1 aria-live="polite">Amber Shelf</h1><p>Drag to look around &nbsp; · &nbsp; Scroll to zoom</p></div><nav id="places" aria-label="Travel to viewpoint"></nav></footer></div>
+<button hidden id="show">Show controls</button><div id="msg">Opening Nobius…</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),canvas=$('canvas'),msg=$('#msg');
+function start(){
+const T=THREE,renderer=new T.WebGLRenderer({canvas,antialias:true}),scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1,.06,1800);
+function resize(){renderer.setPixelRatio(Math.min(devicePixelRatio,1.55,2400/innerWidth));renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+resize();addEventListener('resize',resize);
+let seed=1234;
+const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),sin=Math.sin,cos=Math.cos,mix=(a,b,t)=>a+(b-a)*t,smooth=t=>t*t*(3-2*t);
+const noiseTable=Float32Array.from({length:65536},rand);
+function n(x,z){
+ let i=Math.floor(x),j=Math.floor(z),a=smooth(x-i),b=smooth(z-j),k=i+256*j;
+ return mix(mix(noiseTable[k&65535],noiseTable[(k+1)&65535],a),mix(noiseTable[(k+256)&65535],noiseTable[(k+257)&65535],a),b)
+}
+function height(x,z){
+ let f=n(x*.012+2,z*.012)+.26*n(x*.037,z*.037)+.12*n(x*.09,z*.09)+.04*n(x*.25,z*.25);
+ let cliffs=smooth(T.MathUtils.clamp((f-.78)*5,0,1))*Math.min(1,Math.max(0,(Math.hypot(x,z)-50)/65));
+ return cliffs*(15+19*n(x/90,z/90))+f*6+sin(x*.09+z*.12+f*4)*1.25+.15*n(x,z)
+}
+// Bake soft contact shadows into a single ground-space texture.
+const map=document.createElement('canvas');map.width=map.height=2048;
+const ctx=map.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,2048,2048);
+function shadow(x,z,r){
+ ctx.save();ctx.translate(1024+10*x-4*r,1024+10*z+6*r);ctx.rotate(-1);ctx.scale(21*r,11*r);
+ const gradient=ctx.createRadialGradient(0,0,0,0,0,1);
+ gradient.addColorStop(0,'#000b');gradient.addColorStop(1,'#0000');
+ ctx.fillStyle=gradient;ctx.fillRect(-1,-1,2,2);ctx.restore()
+}
+const shade=new T.CanvasTexture(map);shade.flipY=false;
+const clock={value:0},flash={value:0},uniforms={shade:{value:shade},t:clock,flash};
+const noise=`
+float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float N(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);}
+float fb(vec2 p){return N(p)*.5+N(p*2.1)*.25+N(p*4.3)*.14+N(p*8.7)*.07+N(p*17.)*.04;}
+uniform float t,flash; varying vec3 v;
+vec3 sun=normalize(vec3(.56,.245,-1.));
+`;
+const sky=new T.Mesh(new T.SphereGeometry(1200,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms,
+vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+fragmentShader:noise+`
+void main(){
+ vec3 d=normalize(v);float h=max(0.,d.y),s=max(0.,dot(d,sun));
+ vec3 horizon=vec3(.97,.68,.45);
+ vec3 col=mix(horizon,vec3(.052,.17,.245),1.-exp(-h*4.));
+ col+=vec3(.64,.35,.14)*pow(s,12.)+vec3(.65,.52,.33)*pow(s,380.)+smoothstep(.9996,.9997,s);
+ vec3 center=normalize(vec3(-.39,.36,-1.)),axis=normalize(vec3(-.32,.92,.23));
+ float z=dot(d,center),r=length(d*z-center),R=.143;
+ float atmo=smoothstep(.01,.46,h);
+ if(z>0.){
+ float a=dot(center,axis)/dot(d,axis),rad=length(d*a-center)/R;
+ float front=z-sqrt(max(0.,R*R-r*r));
+ if(r<R){
+ vec3 norm=normalize(d*front-center);
+ float b=dot(axis,norm);
+ vec3 stone=mix(vec3(.095,.17,.23),vec3(.96,.71,.49),smoothstep(-.32,.85,dot(norm,sun))*(.69+.36*fb(vec2(b*22.,b*4.))));
+ col=mix(col,stone+pow(1.-abs(dot(norm,d)),4.)*.25,atmo);
+ }
+ if(a>0.&&rad>1.32&&rad<2.75&&(r>R||a<front)){
+ float grain=.32+.45*N(vec2(rad*21.,0))+.08*sin(rad*84.);
+ grain*=smoothstep(1.32,1.55,rad)*(1.-smoothstep(2.42,2.75,rad))*smoothstep(.008,.04,abs(rad-2.15));
+ col=mix(col,vec3(1.,.842,.67),grain*atmo);
+ }}
+ float storm=smoothstep(.04,.91,d.x*.85+d.z*.58);
+ vec2 p=d.xz/(h+.12)*1.2+vec2(t*.016,0.);
+ float f=fb(p+fb(p*2.));
+ float cloud=smoothstep(.54-storm*.29,.78-storm*.26,f)*smoothstep(.015,.15,h);
+ col=mix(col,mix(vec3(.99,.82,.66),vec3(.105,.16,.22)+flash*.36,storm)*(.62+.6*f),cloud*.91*smoothstep(.13,.32,length(d-center)));
+ float dust=fb(d.xz*6.+vec2(t*.055,h*9.));
+ col=mix(col,vec3(.53,.35,.26)+dust*.21+flash*.13,storm*(1.-smoothstep(.02,.12+dust*.37,h)));
+ gl_FragColor=vec4(col,1.);
+}`}));
+scene.add(sky);
+const land=new T.PlaneGeometry(1100,1100,600,600);land.rotateX(-Math.PI/2);
+const pos=land.attributes.position;
+for(let i=0;i<pos.count;i++){
+ const warp=a=>a*(.205+.795*Math.abs(a/550)),x=warp(pos.getX(i)),z=warp(pos.getZ(i));pos.setXYZ(i,x,height(x,z),z)
+}
+land.computeVertexNormals();
+scene.add(new T.Mesh(land,new T.ShaderMaterial({uniforms,
+vertexShader:`varying vec3 v,m;void main(){v=position;m=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+fragmentShader:noise+`
+uniform sampler2D shade;varying vec3 m;
+void main(){
+ float dist=distance(v,cameraPosition);vec3 normal=normalize(m);
+ float g=fb(v.xz*.48+v.y*.7),rock=smoothstep(.16,.55,1.-normal.y)+smoothstep(10.,24.,v.y);
+ float strata=N(vec2(v.y*2.4+g*1.8,0.));
+ float ripple=sin(v.x*13.+v.z*6.+g*9.)*(1.-smoothstep(4.,22.,dist));
+ vec3 sand=mix(vec3(.49,.236,.145),vec3(1.,.743,.47),g)+.014*ripple;
+ vec3 base=mix(sand,mix(vec3(.16,.108,.12),vec3(.59,.29,.159),strata),min(rock,1.));
+ float lit=max(0.,dot(normalize(normal+vec3(.043*ripple,.0,g*.29)),normalize(vec3(.64,.42,-.88))));
+ vec3 col=base*(vec3(.37,.42,.56)+lit*vec3(1.25,.99,.74))+.06*(hash(gl_FragCoord.xy)-.5);
+ col*=texture2D(shade,.5+v.xz/204.8).r;
+ float drift=fb(vec2(v.x*.08+t*.08,v.z*.34));
+ col+=smoothstep(.54,.89,drift)*.13;
+ vec3 view=normalize(v-cameraPosition);
+ float storm=smoothstep(.04,.91,view.x*.85+view.z*.58);
+ vec3 haze=mix(vec3(.99,.69,.49),vec3(.61,.44,.35)+flash*.13,storm);
+ col=mix(col,haze,1.-exp(-dist*(.007+storm*.009)));
+ gl_FragColor=vec4(col,1.);
+}`})));
+scene.fog=new T.FogExp2(0xe7a77e,.012);
+scene.add(new T.HemisphereLight(0xfff0dd,0x7095be,1.5));
+const light=new T.DirectionalLight(0xffd297,3);light.position.set(6,4,-8);scene.add(light);
+const stops=[['Amber Shelf',0,0,0],['Salt Basin',-35,-23,-1.18],['Stormfront',36,16,2.06],['Eastern Rim',6,43,-.37]];
+const dummy=new T.Object3D(),rocks=new T.InstancedMesh(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({flatShading:true}),3800);
+for(let i=0;i<rocks.count;i++){
+ let x=rand()*160-80,z=rand()*160-80,r=.05+rand()**5*1.14;
+ if(stops.some(([,a,b])=>Math.hypot(x-a,z-b)<4))r*=.16;
+ shadow(x,z,r);dummy.position.set(x,height(x,z)-r*.13,z);dummy.rotation.set(rand()*.4,rand()*6,rand()*.45);dummy.scale.set(r,r*(.24+rand()*.5),r*.75);dummy.updateMatrix();
+ rocks.setMatrixAt(i,dummy.matrix);rocks.setColorAt(i,new T.Color(0x805342).multiplyScalar(.38+rand()))
+}
+scene.add(rocks);
+const flora=[],leaf=new T.PlaneGeometry(1,1,4,14),lp=leaf.attributes.position;
+for(let i=0;i<lp.count;i++){
+ let y=lp.getY(i)+.5,x=lp.getX(i);lp.setXYZ(i,x*.31*Math.pow(sin(y*Math.PI),.65),y,y*y*.51+x*x*.13)
+}
+leaf.computeVertexNormals();
+const colors=[];for(let i=0;i<lp.count;i++){let y=lp.getY(i);colors.push(...new T.Color(0x082937).lerp(new T.Color(0x389f90),y*y).lerp(new T.Color(0xffde88),y**12).toArray())}
+leaf.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+const blades=new T.InstancedMesh(leaf,new T.MeshStandardMaterial({roughness:.5,vertexColors:true,side:T.DoubleSide}),9*92);scene.add(blades);blades.frustumCulled=false;
+for(const [,x,z,a] of stops)for(let j=0;j<23;j++){
+ let angle=a+(j==0?-.72:j==1?.83:rand()*6.28),r=j<2?4.8:6+rand()*21,X=x+sin(angle)*r,Z=z-cos(angle)*r;
+ flora.push([X,height(X,Z),Z,j<2?1.74:.6+rand()*2])
+}
+flora.forEach(([x,y,z,r])=>shadow(x,z,r*.65));shade.needsUpdate=true;
+const wings=new T.PlaneGeometry(2,1,28,6),wp=wings.attributes.position,orig=wp.array.slice(),flock=[];
+const velvet=new T.MeshStandardMaterial({color:0x274450,side:T.DoubleSide,roughness:.65});
+for(let i=0;i<12;i++){let ray=new T.Mesh(wings.clone(),velvet);ray.scale.setScalar(.57+rand()*.9);flock.push(ray);scene.add(ray)}
+const motes=new T.BufferGeometry();motes.setAttribute('position',new T.Float32BufferAttribute(Array.from({length:6000},(_,i)=>i%3==1?rand()*14:rand()*135-67),3));const dust=new T.Points(motes,new T.PointsMaterial({size:.034,color:0xffdfa4,transparent:true,opacity:.57}));scene.add(dust);
+let yaw=0,pitch=.1,zoom=65,flight,active=0,drag,previous=0;
+cam.rotation.order='YXZ';cam.position.set(0,height(0,0)+2.2,0);
+function travel(i){
+ const [name,x,z,a]=stops[i];
+ active=i;flight={x:cam.position.x,z:cam.position.z,y:cam.position.y,yaw,pitch,delta:Math.atan2(sin(a-yaw),cos(a-yaw)),start:performance.now(),duration:Math.max(1800,Math.hypot(x-cam.position.x,z-cam.position.z)*86)};
+ drag=null;$('#places').childNodes.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));$('h1').textContent=name;zoom=65
+}
+stops.forEach(([name],i)=>{let b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',i===0);b.onclick=()=>travel(i);$('#places').append(b)});
+canvas.onpointerdown=e=>{if(!flight){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]}};
+canvas.onpointermove=e=>{if(drag){yaw=drag[2]-(e.clientX-drag[0])*.004;pitch=drag[3]+(e.clientY-drag[1])*.004}};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onwheel=e=>zoom=T.MathUtils.clamp(zoom+e.deltaY*.02,38,85);
+const panel=$('aside');
+function audioPanel(open){panel.hidden=!open;$('#mix').setAttribute('aria-expanded',open)}
+$('#mix').onclick=()=>audioPanel(panel.hidden);
+$('#hide').onclick=()=>{audioPanel(false);$('#ui').hidden=true;$('#show').hidden=false};
+$('#show').onclick=()=>{$('#ui').hidden=false;$('#show').hidden=true};
+addEventListener('keydown',e=>{
+ if(e.key==='Escape'){$('#show').click();audioPanel(false)}
+ if(flight||e.target.tagName==='INPUT')return;
+ if(e.key==='ArrowLeft')yaw-=.09;if(e.key==='ArrowRight')yaw+=.09;if(e.key==='ArrowUp')pitch+=.06;if(e.key==='ArrowDown')pitch-=.06;
+});
+let ac,air,pad,filter,pan,next=0,note=0;
+function volume(){if(!ac)return;air.gain.setTargetAtTime($('#wind').value/100,ac.currentTime,.05);pad.gain.setTargetAtTime($('#music').value/100,ac.currentTime,.05)}
+$('#wind').oninput=$('#music').oninput=volume;
+function initAudio(){
+ ac=new AudioContext();air=ac.createGain();pad=ac.createGain();pan=ac.createStereoPanner();pan.connect(air);air.connect(ac.destination);pad.connect(ac.destination);
+ const buf=ac.createBuffer(1,ac.sampleRate*8,ac.sampleRate),data=buf.getChannelData(0);
+ for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+ const source=ac.createBufferSource();source.buffer=buf;source.loop=true;filter=ac.createBiquadFilter();filter.type='lowpass';source.connect(filter).connect(pan);source.start();volume()
+}
+function tone(bus,f,end,duration,level){
+ let osc=ac.createOscillator(),gain=ac.createGain(),s=ac.currentTime;
+ osc.frequency.value=f;osc.frequency.exponentialRampToValueAtTime(end,s+duration);
+ gain.gain.setValueAtTime(0,s);gain.gain.linearRampToValueAtTime(level,s+duration*.27);gain.gain.exponentialRampToValueAtTime(.0001,s+duration);
+ osc.connect(gain).connect(bus);osc.start();osc.stop(s+duration)
+}
+$('#power').onclick=async()=>{
+ if(!ac){initAudio();await ac.resume()}else if(ac.state==='running')await ac.suspend();else await ac.resume();
+ $('#power').textContent=ac.state==='running'?'Mute audio':'Enable audio'
+};
+function frame(now){
+ let t=now*.001,dt=Math.min(.15,t-previous);previous=t;clock.value=t;flash.value=Math.pow(Math.max(0,sin(t*.53)),95)*(.65+.35*sin(28*t));
+ if(flight){
+ let f=flight,[,x,z]=stops[active],u=T.MathUtils.clamp((now-f.start)/f.duration,0,1),k=smooth(u),X=mix(f.x,x,k),Z=mix(f.z,z,k);
+ cam.position.set(X,height(X,Z)+2.2+sin(Math.PI*k)*6+(active===3?16*k:0)+(f.y-height(f.x,f.z)-2.2)*(1-k),Z);
+ yaw=f.yaw+f.delta*k;pitch=mix(f.pitch,active===3?-.09:.1,k)-.23*sin(k*Math.PI);if(u>=1)flight=null
+ }
+ pitch=T.MathUtils.clamp(pitch,-1.48,1.48);cam.rotation.set(pitch,-yaw,0);cam.fov=mix(cam.fov,zoom,1-Math.exp(-dt*8));cam.updateProjectionMatrix();sky.position.copy(cam.position);
+ flora.forEach(([x,y,z,r],i)=>{
+ let near=Math.max(0,1-Math.hypot(x-cam.position.x,z-cam.position.z)/10);
+ dummy.position.set(x,y-.12,z);dummy.scale.setScalar(r);
+ for(let j=0;j<9;j++){
+ dummy.rotation.set(.06+j*.068+.29*near+.12*sin(t*1.5+i+j*.2),j*2.4+i,.08*sin(t+i),'YXZ');dummy.updateMatrix();blades.setMatrixAt(i*9+j,dummy.matrix)
+ }});
+ blades.instanceMatrix.needsUpdate=true;
+ flock.forEach((ray,i)=>{
+ const a=t*.114+i*.125,b=i%3*2.1,xx=sin(a)*24+b,zz=-19-cos(a)*14+b,near=Math.max(0,1-Math.hypot(xx-cam.position.x,zz-cam.position.z)/15);
+ ray.position.set(xx,10+b*.68+sin(a*4+i)*.85+near*4,zz);ray.rotation.set(0,Math.atan2(cos(a)*24,sin(a)*14),.17*sin(a*2),'YXZ');
+ const p=ray.geometry.attributes.position;
+ for(let j=0;j<p.count;j++){
+ let x=orig[j*3],v=orig[j*3+1],w=Math.abs(x);
+ p.setXYZ(j,x,.44*w**1.55*sin(t*2.4+i-w*1.6)+.13*(1-w)*(1-4*v*v),v*(1-w**1.5)-.45*w-.75*Math.exp(-x*x*290)*Math.max(0,-v*2))
+ }p.needsUpdate=true;ray.geometry.computeVertexNormals()
+ });
+ dust.position.x=sin(t*.14)*14;dust.position.y=sin(t*.36);
+ if(ac?.state==='running'){
+ let facing=(1+cos(yaw-2.06))*.5;
+ pan.pan.setTargetAtTime(.8*sin(2.06-yaw),ac.currentTime,.1);
+ filter.frequency.setTargetAtTime(290+130*sin(t*.63)+facing*450+flash.value*540,ac.currentTime,.14);
+ if(ac.currentTime>=next){let f=[146.83,220,293.66,329.63,246.94,185,220,164.81][note%8];tone(pad,f,f*1.002,10,.092);tone(pad,f/2,f/2,9,.06);if(note%3===1)tone(pan,790,1280,.56,.024);next=ac.currentTime+3.25;note++}
+ }
+ renderer.render(scene,cam);requestAnimationFrame(frame)
+}
+frame(performance.now());msg.hidden=true;$('#ui').hidden=false
+}
+try{start()}catch(e){msg.textContent=window.THREE?'Nobius requires WebGL. Enable hardware acceleration and reload.':'Three.js could not load. Check your connection and reload.';console.error(e)}
+</script></body></html>
