@@ -631,7 +631,7 @@
         <strong><i></i>NOBIUS</strong>
         <nav>
           <button id="garden">✧ Lumen Vale</button>
-          <button id="phase" aria-label="Toggle night lighting" aria-pressed="true">Daylight</button>
+          <button id="phase" aria-label="Toggle night lighting" aria-pressed="false">Night</button>
           <button id="mix" aria-expanded="false">♫ &nbsp; Audio</button
           ><button id="hide">Hide controls</button>
         </nav>
@@ -640,7 +640,7 @@
         <small>Soundscape</small><label>Ambience <input type="range" value="50" id="wind" /></label
         ><label>Interactions <input type="range" id="fx" value="64" /></label
         ><label>Music <input type="range" value="30" id="music" /></label
-        ><button id="power">Enable audio</button>
+        ><button id="power" aria-pressed="true">Mute audio</button>
       </aside>
       <div id="hint">Drag to look · Scroll to zoom · Drag the route bar to travel</div>
       <footer>
@@ -770,7 +770,10 @@
         }
         const shade = new T.CanvasTexture(map);
         shade.flipY = false;
-        const night = { value: 1 },
+        const night = { value: 0 },
+          tempest = { value: 0 },
+          discharge = { value: 0 },
+          boltAxis = { value: new T.Vector3() },
           twilight = { value: 0 },
           lamps = Array.from({ length: 3 }, () => new T.Vector3()),
           lampRGB = Array.from({ length: 3 }, () => new T.Color());
@@ -780,6 +783,9 @@
             shade: { value: shade },
             t: clock,
             flash,
+            tempest,
+            discharge,
+            boltAxis,
             night,
             twilight,
             lamps: { value: lamps },
@@ -789,7 +795,7 @@
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float N(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);}
 float fb(vec2 p){return N(p)*.5+N(p*2.1)*.25+N(p*4.3)*.14+N(p*8.7)*.07+N(p*17.)*.04;}
-uniform float t,flash,night; varying vec3 v;
+uniform float t,flash,night,tempest,discharge;uniform vec3 boltAxis; varying vec3 v;
 vec3 sun=normalize(vec3(.56,.245,-1.));
 `;
         const sky = new T.Mesh(
@@ -882,6 +888,40 @@ void main(){
  col=mix(col,(clouds+flash*.36*storm)*(.62+.6*f),cloud*(.91-night*.43)*smoothstep(.13,.32,length(d-center)));
  float dust=fb(d.xz*6.+vec2(t*.055,h*9.));
  col=mix(col,mix(vec3(.49,.46,.45)+dust*.21,vec3(.055,.081,.14)+dust*.061,night)+flash*.13,storm*(1.-smoothstep(.02,.12+dust*.37,h)));
+ // A tilted supercell with a hollow centre, rotating cloud bands and rain curtains.
+ if(tempest>.001){
+ vec3 axis=normalize(vec3(.883,.459,.47));
+ vec3 right=normalize(cross(axis,vec3(0,1,0)));
+ vec2 uvStorm=vec2(dot(d,right),dot(d,cross(right,axis)));
+ float front=smoothstep(.10,.79,dot(d,axis));
+ vec3 lead=mix(vec3(.165,.204,.258),vec3(.042,.052,.112),night);
+ vec3 skyBase=mix(col*.4,lead*(.55+.8*dust),.74);
+ if(front>.0){
+ vec2 q=uvStorm;q.y*=1.58;q.y+=.12*q.x;
+ float r=length(q),a=atan(q.y,q.x);
+ float turn=2.1*log(.055+r)-.126*t;
+ vec2 bandUV=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*q;
+ float curl=fb(bandUV*8.+vec2(.05*t,1.6));
+ float cloudMass=fb(bandUV*vec2(19.,15.)+3.1*curl);
+ float ragged=fb(q*42.+vec2(.08*t,.02*t));
+ float R=r+.088*(curl-.5)+.029*(ragged-.5);
+ float rib=.5+.5*sin(49.*R+2.*a-.43*t+3.*cloudMass);
+ float depth=smoothstep(.22,.79,.64*cloudMass+.36*curl+.135*rib);
+ float halo=exp(-abs(R-.17)*12.);
+ float rim=exp(-abs(R-.143)*116.);
+ vec3 vapor=mix(vec3(.012,.016,.041),mix(vec3(.33,.39,.47),vec3(.16,.18,.32),night),depth*depth);
+ vapor+=vec3(.34,.19,.43)*halo*(.32+1.7*depth);
+ vapor+=vec3(.48,.76,1.)*(rim*.91+exp(-abs(R-.22)*50.)*rib*.26);
+ vapor*=smoothstep(.109,.145,R);
+ float shaft=fb(vec2(51.*(q.x+.14*q.y)+t*.42,q.y*2.+t*.28));
+ float rain=(1.-smoothstep(-.48,-.12,q.y+.12*curl))*(.12+.68*shaft);
+ vapor=mix(vapor,lead*1.48,rain);
+ float hot=exp(-5.*length(d-boltAxis));
+ vapor+=vec3(.54,.72,1.)*discharge*hot*(.34+1.6*depth);
+ skyBase=mix(skyBase,vapor,front);
+ }
+ col=mix(col,skyBase,tempest);
+ }
  gl_FragColor=vec4(col,1.);
 }
 `,
@@ -1005,6 +1045,17 @@ void main(){
  float drift=fb(vec2(v.x*.084+t*.08,v.z*.34));
  float veil=1.-exp(-dist*(.006+storm*.009)*(.86+.32*drift));
  col=mix(col,haze,veil);
+ if(tempest>.001){
+ vec3 rockTint=base*vec3(.49,.64,.83)*(.33+.88*diffuse*sh)*mix(1.,.48,night)*mix(.49,1.,ao);
+ float stream=fb(vec2(view.x*.47-view.z,view.y*.074)*52.+vec2(.38*t,.31*t));
+ float silt=fb(view.xz*vec2(12.,23.)+view.y*7.+vec2(-.31*t,.1*t));
+ float mist=1.-exp(-.009*dist*(.24+.64*drift));
+ vec3 bank=mix(vec3(.196,.237,.32),vec3(.069,.077,.16),night);
+ bank*=(.38+1.1*silt+.4*stream);
+ vec3 electric=vec3(.39,.53,.82)*discharge*(.12+.48*diffuse+.41*storm*stream);
+ bank+=vec3(.10,.075,.14)*exp(-abs(view.y-.14)*12.)*(.5+stream);
+ col=mix(col,mix(rockTint,bank,mist)+electric,tempest);
+ }
  gl_FragColor=vec4(col,1.);
 }
 `,
@@ -1343,6 +1394,43 @@ void main(){
           new T.PointsMaterial({ size: 0.034, color: 0xffdfa4, transparent: true, opacity: 0.57 }),
         );
         scene.add(dust);
+        // Camera-relative precipitation. Both endpoints use the same wrapped trajectory.
+        const rainGeometry = new T.BufferGeometry(),
+          rainData = new Float32Array(3800 * 6);
+        for (let i = 0; i < 3800; i++) {
+          const j = i * 6;
+          rainData[j] = rainData[j + 3] = noiseTable[i + 811] * 36;
+          rainData[j + 1] = rainData[j + 4] = noiseTable[7100 + i] * 18;
+          rainData[j + 2] = rainData[j + 5] = noiseTable[13600 + i] * 36;
+        }
+        rainGeometry.setAttribute("position", new T.BufferAttribute(rainData, 3));
+        rainGeometry.setAttribute(
+          "tip",
+          new T.Float32BufferAttribute(
+            Array.from({ length: 7600 }, (_, i) => i % 2),
+            1,
+          ),
+        );
+        const squall = new T.LineSegments(
+          rainGeometry,
+          new T.ShaderMaterial({
+            uniforms,
+            transparent: true,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+            vertexShader: `attribute float tip;uniform float t,tempest,discharge; varying float fade;
+ void main(){
+ float speed= .75+.47*fract(position.x*7.);
+ vec3 velocity=vec3(4.,-13.,-7.)*speed;
+ vec3 p=mod(position+t*velocity,vec3(36.,18.,36.))-vec3(18.,9.,18.);
+ fade=tempest*(.102+.17*discharge)*(1.-.84*tip)*smoothstep(1.,3.,length(p))*(1.-smoothstep(11.,17.,length(p)));
+ gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p+velocity*.019*tip,1.);
+ }`,
+            fragmentShader: `varying float fade;void main(){gl_FragColor=vec4(.63,.79,1.,fade);}`,
+          }),
+        );
+        squall.frustumCulled = false;
+        scene.add(squall);
         // Reuse shapes and weathered materials throughout the abandoned installations.
         const unit = new T.BoxGeometry(1, 1, 1, 6, 6, 6),
           drum = new T.CylinderGeometry(1, 1, 1, 64),
@@ -1908,7 +1996,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             .multiplyScalar(950);
           return target;
         }
-        const stormCore = skyTarget(2.06, 0.22, 390),
+        const stormCore = skyTarget(2.06, 0.387, 390),
           moonTarget = skyTarget(-0.372, 0.32, 148);
         const strike = group(scene, 36 + sin(2.06) * 67, 0, 16 - cos(2.06) * 67);
         const lightning = new T.MeshBasicMaterial({
@@ -1932,6 +2020,22 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         const path = fork(0, 39, 0, 39, 0.06, 0.145);
         for (const i of [5, 11, 16, 20]) fork(...path[i], 11, i % 2 ? 0.92 : -0.92, 0.054);
         strike.visible = false;
+        let nextStrike = Infinity;
+        const gentle = matchMedia("(prefers-reduced-motion: reduce)");
+        const arcLight = new T.PointLight(0x99bcff, 0, 74, 1.5);
+        scene.add(arcLight);
+        function thunderbolt(t, manual) {
+          const bearing = 2.06 + (Math.random() - 0.5) * (manual ? 0.48 : 1.28);
+          const range = manual ? 48 : 62 + Math.random() * 18;
+          activeSince[2] = t;
+          nextStrike = t + 6 + Math.random() * 8;
+          strike.position.set(36 + sin(bearing) * range, 0, 16 - cos(bearing) * range);
+          strike.rotation.y = Math.random() * 6.28;
+          strike.scale.set(0.68 + Math.random() * 0.68, range / 78, 1);
+          boltAxis.value.set(sin(bearing), 0.34, -cos(bearing)).normalize();
+          arcLight.position.set(36 + sin(bearing) * 13, 9, 16 - cos(bearing) * 13);
+          thunder(Math.sin(bearing - yaw), range / 343, manual);
+        }
         // A transparent energy field inside the arch.
         const veil = part(
           arch,
@@ -2539,7 +2643,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
         ];
         const nightFog = new T.Color(0x203054),
           dayFog = new T.Color(0xc9cbd5);
-        let dark = true,
+        let dark = false,
           lastMove = -12;
         function touchGrove(point) {
           touch.value.copy(point);
@@ -2575,13 +2679,15 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
         }
         $("#phase").onclick = setPhase;
         $("#garden").onclick = () => travel(8);
+        const stormFog = new T.Color(0x374059);
         function illuminate(t, dt) {
           const k = night.value;
           scene.fog.color.copy(dayFog).lerp(nightFog, k);
           light.color.setRGB(1 - 0.62 * k, 0.93 - 0.34 * k, 0.81 + 0.19 * k);
           hemi.color.setRGB(0.83 - 0.66 * k, 0.92 - 0.65 * k, 1 - 0.45 * k);
           hemi.groundColor.setRGB(0.47 - 0.417 * k, 0.31 - 0.261 * k, 0.28 - 0.146 * k);
-          hemi.intensity = 0.83 - k * 0.46;
+          hemi.intensity = (0.83 - k * 0.46) * (1 - 0.53 * tempest.value);
+          scene.fog.color.lerp(stormFog, tempest.value);
           dust.material.color.setRGB(1 - k * 0.53, 0.87, 0.74 + k * 0.26);
           dust.material.opacity = 0.34 + k * 0.33;
           for (const m of metals) m.envMapIntensity = 0.87 - k * 0.79;
@@ -2669,7 +2775,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           activeSince[active] = performance.now() * 0.001;
           if (!hit && active !== 3 && active !== 6) {
             const angle = stops[active][3],
-              tilt = [0.14, 0.055, 0.15, 0, 0.06, -0.05, 0, -0.22, -0.055][active];
+              tilt = [0.14, 0.055, 0.215, 0, 0.06, -0.05, 0, -0.22, -0.055][active];
             aim = [angle, tilt];
             zoom = 65;
           }
@@ -2682,8 +2788,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
               lastChime = -1;
               break;
             case 2:
-              gust(4.6, 252, 1.24, 0.49);
-              sound(99, 31, 4, 0.14);
+              thunderbolt(activeSince[2], true);
               break;
             case 3:
               if (!scope) {
@@ -2739,11 +2844,20 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
             (mat, i) =>
               (mat.emissiveIntensity = 1.85 * Math.exp(-Math.pow((age(1) - i * 0.12 - 0.16) * 3.5, 2))),
           );
-          const pulse = Math.exp(-age(2) * 1.32) * (0.88 + 0.12 * cos(9 * age(2)));
-          strike.visible = pulse > 0.015;
+          tempest.value = mix(tempest.value, active === 2 ? 1 : 0, 1 - Math.exp(-dt * 2.1));
+          if (active === 2 && !flight && !document.hidden) {
+            if (nextStrike === 0) nextStrike = t + 1.2;
+            if (t >= nextStrike) thunderbolt(t, false);
+          }
+          const elapsedBolt = age(2);
+          const pulse =
+            Math.exp(-elapsedBolt * (gentle.matches ? 2.3 : 4.5)) * (gentle.matches ? 0.28 : 1);
+          discharge.value = pulse;
+          strike.visible = pulse > 0.004;
           lightning.opacity = Math.sqrt(pulse);
-          flash.value = Math.max(flash.value, pulse * 2.4);
-          light.intensity = mix(2.85, 1.12, night.value) + pulse * 3;
+          arcLight.intensity = 145 * pulse;
+          flash.value = Math.max(flash.value, pulse * 0.69);
+          light.intensity = mix(2.85, 1.12, night.value) * (1 - 0.72 * tempest.value) + pulse * 3;
           const strength = veil.material.uniforms.strength;
           strength.value = mix(strength.value, field ? 1 : 0, 1 - Math.exp(-dt * 3));
           veil.visible = strength.value > 0.005;
@@ -2786,6 +2900,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
             complete = false;
             beacon.material = hot;
           }
+          nextStrike = i === 2 ? 0 : Infinity;
           active = i;
           $("#garden").setAttribute("aria-pressed", String(i === 8));
           gust(1.78, 960, 0.32, -0.74);
@@ -2861,7 +2976,9 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           if (e.key === "ArrowUp") pitch += 0.06;
           if (e.key === "ArrowDown") pitch -= 0.06;
         });
-        let ac,
+        let audioOn = true,
+          trim,
+          ac,
           air,
           pad,
           pan,
@@ -2907,7 +3024,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           master.ratio.value = 5;
           master.attack.value = 0.005;
           master.release.value = 0.24;
-          const trim = ac.createGain();
+          trim = ac.createGain();
           trim.gain.value = 1.46;
           master.connect(trim).connect(ac.destination);
           air = ac.createGain();
@@ -3046,12 +3163,15 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
             );
           });
           if (now >= next) {
-            const chord = [
-              [73.416, 110, 164.814, 246.94],
-              [55, 110, 146.83, 220],
-              [65.406, 98, 146.83, 196],
-              [49, 98, 123.47, 185],
-            ][note % 4];
+            const chord =
+              active === 2
+                ? [46.25, 69.3, 98, 138.59]
+                : [
+                    [73.416, 110, 164.814, 246.94],
+                    [55, 110, 146.83, 220],
+                    [65.406, 98, 146.83, 196],
+                    [49, 98, 123.47, 185],
+                  ][note % 4];
             chord.forEach((hz, i) =>
               voice(
                 pad,
@@ -3071,7 +3191,11 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           }
           if (now >= nextLife) {
             const side = sin(t * 0.67 - yaw);
-            if (active === 8 || active === 7 || active === 0) {
+            if (active === 2) {
+              voice(ambience, 53, 5.9, 0.059, side, 0, 1.22, 42, "triangle");
+              voice(ambience, 56, 5.1, 0.041, -side, 0.28, 1.33, 44);
+              burst(ambience, "bandpass", 1820, 530, 5.5, 0.095, -side, 0, 1.55);
+            } else if (active === 8 || active === 7 || active === 0) {
               const f = active === 8 ? 659 : active === 7 ? 392 : 851;
               voice(ambience, f, 1.05, 0.036, side, 0, 0.09, f * 1.45);
               voice(ambience, f * 1.38, 0.83, 0.022, side * 0.78, 0.32, 0.082, f * 0.95);
@@ -3080,25 +3204,127 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
             nextLife = now + 2.75 + Math.random() * 3.4;
           }
         }
-        $("#power").onclick = async () => {
-          if (!ac) initAudio();
-          if (ac.state === "running" && $("#power").getAttribute("aria-pressed") === "true")
-            await ac.suspend();
-          else await ac.resume();
-          const enabled = ac.state === "running";
-          $("#power").setAttribute("aria-pressed", String(enabled));
-          $("#power").textContent = enabled ? "Mute audio" : "Enable audio";
-          if (enabled) {
-            mixWorld(performance.now() * 0.001);
-            voice(air, 392, 0.9, 0.032, -0.48);
-            voice(air, 587.33, 1.35, 0.032, 0.48, 0.12);
+
+        // Mute at the output so suspended thunder and relay tones never replay on unmute.
+        function startSound() {
+          if (!audioOn || !window.AudioContext) return;
+          if (!ac) {
+            try {
+              initAudio();
+            } catch (err) {
+              console.warn("Audio unavailable", err);
+              return;
+            }
           }
+          if (ac.state !== "running" && ac.state !== "closed") ac.resume().catch(() => {});
+        }
+        function unlock(e) {
+          if (e.target.closest?.("#power") || !audioOn) return;
+          if (!ac || ac.state !== "running") startSound();
+        }
+        for (const type of ["pointerdown", "pointerup", "keydown", "click"])
+          document.addEventListener(type, unlock, true);
+        $("#power").onclick = () => {
+          audioOn = !audioOn;
+          if (audioOn) startSound();
+          if (trim) trim.gain.setTargetAtTime(audioOn ? 1.46 : 0, ac.currentTime, 0.012);
+          $("#power").setAttribute("aria-pressed", String(audioOn));
+          $("#power").textContent = audioOn ? "Mute audio" : "Enable audio";
+          if (audioOn && ac) voice(air, 392, 0.44, 0.033, 0, 0, 0.02, 587);
         };
+        // The same noise source feeds distinct crack, rumble and radio filter envelopes.
+        function burst(bus, kind, hz, end, duration, level, side, delay, attack, q = 0.75) {
+          const start = ac.currentTime + delay,
+            src = ac.createBufferSource(),
+            filter = ac.createBiquadFilter(),
+            amp = ac.createGain(),
+            stereo = ac.createStereoPanner();
+          src.buffer = noiseBuffer;
+          filter.type = kind;
+          filter.Q.value = q;
+          filter.frequency.setValueAtTime(hz, start);
+          filter.frequency.exponentialRampToValueAtTime(end, start + duration);
+          amp.gain.setValueAtTime(0, start);
+          amp.gain.linearRampToValueAtTime(level, start + attack);
+          amp.gain.exponentialRampToValueAtTime(0.00001, start + duration);
+          stereo.pan.setValueAtTime(side, start);
+          stereo.pan.linearRampToValueAtTime(side * 0.48, start + duration);
+          src.connect(filter).connect(amp).connect(stereo).connect(bus);
+          src.start(start, Math.random() * (8 - duration));
+          src.stop(start + duration + 0.02);
+        }
+        function thunder(side, delay, manual) {
+          if (!ac || !audioOn) return;
+          const bus = manual ? air : ambience,
+            scale = manual ? 1 : 0.73;
+          burst(bus, "lowpass", 2600, 145, 0.86, 0.44 * scale, side, delay, 0.008);
+          burst(bus, "lowpass", 650, 79, 2.6, 0.84 * scale, side, delay + 0.036, 0.055);
+          voice(bus, 96, 2.3, 0.123 * scale, side, delay + 0.04, 0.044, 30, "triangle");
+          for (let i = 0; i < 5; i++) {
+            const offset = delay + 0.15 + i * 0.44 + Math.random() * 0.22;
+            const dir = i % 2 ? 0.69 : -0.69;
+            burst(
+              bus,
+              "lowpass",
+              190 + Math.random() * 140,
+              46,
+              4.5,
+              (0.78 * scale) / (1 + 0.28 * i),
+              dir,
+              offset,
+              0.15 + Math.random() * 0.32,
+            );
+          }
+        }
+        function radio(cue, side = 0) {
+          if (!ac || !audioOn) return;
+          const beep = (f, end, d, offset, l = 0.038) =>
+            voice(air, f, d, l, side, offset, 0.005, end, "triangle");
+          const hiss = (offset, d, level) =>
+            burst(air, "bandpass", 2400, 720, d, level, side, offset, 0.006, 1.4);
+          switch (cue) {
+            case "open":
+              hiss(0, 0.6, 0.085);
+              beep(320, 1470, 0.29, 0.025);
+              beep(1110, 1110, 0.115, 0.29);
+              break;
+            case "plug":
+              hiss(0, 0.083, 0.108);
+              beep(1160, 460, 0.09, 0);
+              break;
+            case "reject":
+              beep(215, 145, 0.16, 0, 0.064);
+              beep(184, 112, 0.22, 0.126, 0.052);
+              hiss(0.04, 0.22, 0.05);
+              break;
+            case "link":
+              hiss(0, 0.095, 0.092);
+              beep(330 + links.size * 93, 450 + links.size * 93, 0.34, 0.01, 0.056);
+              break;
+            case "ready":
+              [587, 740, 880].forEach((f, i) => beep(f, f, 0.42, 0.16 + 0.097 * i));
+              break;
+            case "send":
+              hiss(0, 0.59, 0.105);
+              [880, 1320, 880, 1100, 1320, 1100, 880].forEach((f, i) =>
+                beep(f, f, 0.116, 0.062 + i * 0.095, 0.032),
+              );
+              hiss(0.81, 0.45, 0.078);
+              [659, 988, 1318].forEach((f, i) =>
+                voice(air, f, 0.8, 0.042, 0.38 - i * 0.38, 0.96 + i * 0.129, 0.021),
+              );
+              break;
+            case "close":
+              hiss(0, 0.21, 0.057);
+              beep(470, 180, 0.13, 0.012);
+              break;
+          }
+        }
         document.addEventListener("click", (e) => {
           if (
             ac?.state === "running" &&
             e.target.closest("button") &&
-            !e.target.closest("#power,#board,#action")
+            !e.target.closest("#power,#relay,#action")
           )
             voice(air, 620, 0.115, 0.024, e.clientX / innerWidth - 0.5, 0, 0.006, 890);
         });
@@ -3166,11 +3392,14 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           if (!b || b.disabled) return;
           if (!selected || selected.parentNode === b.parentNode) {
             selected = b;
+            radio("plug", b.parentNode.id === "left" ? -0.52 : 0.52);
             draw();
             return;
           }
           const a = selected;
           selected = null;
+          if (a.dataset.g !== b.dataset.g || (medium && a.dataset.g !== order[links.size]))
+            radio("reject");
           if (a.dataset.g !== b.dataset.g)
             status.textContent = "Different symbols. Try the matching pair.";
           else if (medium && a.dataset.g !== order[links.size])
@@ -3181,9 +3410,9 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
             a.disabled = b.disabled = true;
             a.className = b.className = "done";
             instructions();
-            if (ac?.state === "running")
-              tone(pan, 360 + links.size * 60, 480 + links.size * 60, 0.28, 0.035);
+            radio("link", b.parentNode.id === "left" ? -0.44 : 0.44);
             if (links.size === order.length) {
+              radio("ready");
               status.textContent = "Circuit stable. Ready to transmit.";
               send.hidden = false;
             }
@@ -3248,15 +3477,17 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           status.textContent =
             "“Nobius relay, we hear you. Your signal is clear. We’ll keep a light on for you.”";
           $("#action").textContent = "Read station reply";
-          if (ac?.state === "running") tone(pan, 392, 784, 1.6, 0.05);
+          radio("send");
         };
         function openRelay() {
           if (active !== 6 || flight) return;
           audioPanel(false);
           relay.showModal();
+          radio("open");
           if (!order) buildBoard();
           else draw();
         }
+        relay.addEventListener("close", () => radio("close"));
         $("#closeRelay").onclick = () => relay.close();
         $("#action").onclick = () => interact();
         const cast = new T.Raycaster();
@@ -3309,7 +3540,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
         const notes = [
           "A flock is circling beyond the ridge.",
           "Touch a crystal to hear the cluster resonate.",
-          "Dust advances along the southern cliffs.",
+          "The sky is turning inward. Click the eye to call down lightning.",
           "A high view over the basin.",
           "Touch the arch to change its energy field.",
           "A damaged turbine still holds a little charge.",
@@ -3452,15 +3683,17 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
             pitch =
               mix(
                 f.pitch,
-                active === 8
-                  ? -0.055
-                  : active === 3
-                    ? -0.09
-                    : active === 7
-                      ? -0.22
-                      : active === 5
-                        ? -0.05
-                        : 0.1,
+                active === 2
+                  ? 0.215
+                  : active === 8
+                    ? -0.055
+                    : active === 3
+                      ? -0.09
+                      : active === 7
+                        ? -0.22
+                        : active === 5
+                          ? -0.05
+                          : 0.1,
                 k,
               ) -
               0.23 * sin(k * Math.PI);
@@ -3528,6 +3761,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
             ray.morphTargetInfluences[0] = sin(t * 2.4 + i);
             ray.morphTargetInfluences[1] = cos(t * 2.4 + i);
           });
+          squall.visible = tempest.value > 0.015;
           dust.position.x = sin(t * 0.14) * 14;
           dust.position.y = sin(t * 0.36);
           mixWorld(t);
@@ -3550,6 +3784,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           countFrame(now);
           requestAnimationFrame(frame);
         }
+        startSound();
         frame(performance.now());
         msg.hidden = true;
         $("#ui").hidden = false;
