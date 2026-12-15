@@ -713,7 +713,8 @@ void main(){
         scene.fog = new T.FogExp2(0xe7a77e, 0.012);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = T.PCFSoftShadowMap;
-        renderer.shadowMap.autoUpdate = false;
+        // Wind moves the foliage even when the camera is stationary.
+        renderer.shadowMap.autoUpdate = true;
         const light = new T.DirectionalLight(0xffd39b, 3.15),
           sunDir = new T.Vector3(0.56, 0.245, -1).normalize();
         light.castShadow = true;
@@ -750,20 +751,10 @@ void main(){
         env.mapping = T.EquirectangularReflectionMapping;
         env.colorSpace = T.SRGBColorSpace;
         scene.environment = env;
-        let shadowTime = -2;
-        function refreshLighting(t) {
-          const moving =
-            !!flight ||
-            rover.visible ||
-            (active === 5 && spin > 0.01) ||
-            (active === 6 && Math.abs(dish.rotation.y - (complete ? 0.42 : -0.47)) > 0.002);
-          if (t - shadowTime > (moving ? 0.075 : 0.5) || shadowTime < 0) {
-            light.target.position.copy(cam.position);
-            light.target.position.y = 5;
-            light.position.copy(light.target.position).addScaledVector(sunDir, 80);
-            renderer.shadowMap.needsUpdate = true;
-            shadowTime = t;
-          }
+        function refreshLighting() {
+          light.target.position.copy(cam.position);
+          light.target.position.y = 5;
+          light.position.copy(light.target.position).addScaledVector(sunDir, 80);
         }
         const stops = [
           ["Amber Shelf", 0, 0, 0],
@@ -2077,7 +2068,6 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
               0.23 * sin(k * Math.PI);
             if (u >= 1) {
               flight = null;
-              shadowTime = -2;
               place();
             }
           }
@@ -2176,7 +2166,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             });
           updateRover(dt);
           updateWater(t);
-          refreshLighting(t);
+          refreshLighting();
           renderer.render(scene, cam);
           requestAnimationFrame(frame);
         }
