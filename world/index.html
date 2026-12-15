@@ -667,7 +667,11 @@
         msg = $("#msg");
       function start() {
         const T = THREE,
-          renderer = new T.WebGLRenderer({ canvas, antialias: true }),
+          renderer = new T.WebGLRenderer({
+            canvas,
+            antialias: true,
+            powerPreference: "high-performance",
+          }),
           scene = new T.Scene(),
           cam = new T.PerspectiveCamera(65, 1, 0.06, 1800);
         function resize() {
@@ -883,6 +887,8 @@ void main(){
 `,
           }),
         );
+        // Render the expensive sky after opaque geometry so depth testing rejects covered pixels.
+        sky.renderOrder = 100;
         scene.add(sky);
         const land = new T.PlaneGeometry(1100, 1100, 640, 640);
         land.rotateX(-Math.PI / 2);
@@ -1005,7 +1011,35 @@ void main(){
           }),
         );
         ground.receiveShadow = true;
-        scene.add(ground);
+        // Rendering and picking share each patch. Preserve the original
+        // vertex data, edge normals and triangles as the uninterrupted surface.
+        const terrain = new T.Group();
+        const side = land.parameters.widthSegments,
+          tileSize = side / 8;
+        for (let row = 0; row < side; row += tileSize)
+          for (let col = 0; col < side; col += tileSize) {
+            const tile = new T.BufferGeometry(),
+              indices = new Uint32Array(tileSize * tileSize * 6);
+            const box = new T.Box3(),
+              point = new T.Vector3();
+            for (const [name, attribute] of Object.entries(land.attributes))
+              tile.setAttribute(name, attribute);
+            for (let j = 0; j <= tileSize; j++) {
+              const start = ((row + j) * side + col) * 6;
+              if (j < tileSize)
+                indices.set(land.index.array.subarray(start, start + tileSize * 6), j * tileSize * 6);
+              for (let x = 0; x <= tileSize; x++)
+                box.expandByPoint(point.fromBufferAttribute(pos, (row + j) * (side + 1) + col + x));
+            }
+            tile.setIndex(new T.BufferAttribute(indices, 1));
+            tile.boundingBox = box;
+            tile.boundingSphere = box.getBoundingSphere(new T.Sphere());
+            const patch = new T.Mesh(tile, ground.material);
+            patch.receiveShadow = true;
+            patch.matrixAutoUpdate = false;
+            terrain.add(patch);
+          }
+        scene.add(terrain);
         scene.fog = new T.FogExp2(0xe7a77e, 0.012);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -1117,7 +1151,37 @@ void main(){
           rocks.setMatrixAt(i, dummy.matrix);
           rocks.setColorAt(i, new T.Color(0x9b8c86).multiplyScalar(0.38 + rand()));
         }
-        scene.add(rocks);
+        // Hardware instancing within spatial cells allows independent camera,
+        // reflection and directional-light frustum tests, including offscreen shadows.
+        const cells = (list, locate) => {
+          const buckets = new Map();
+          list.forEach((item, i) => {
+            const [x, z] = locate(item, i),
+              key = Math.floor(x / 24) + "," + Math.floor(z / 24);
+            if (!buckets.has(key)) buckets.set(key, []);
+            buckets.get(key).push(i);
+          });
+          return buckets.values();
+        };
+        const rockField = new T.Group(),
+          matrix = new T.Matrix4(),
+          tintRock = new T.Color();
+        for (const ids of cells(Array.from({ length: rocks.count }), (_, i) => {
+          rocks.getMatrixAt(i, matrix);
+          return [matrix.elements[12], matrix.elements[14]];
+        })) {
+          const chunk = new T.InstancedMesh(basaltShape, stoneMat, ids.length);
+          ids.forEach((id, j) => {
+            rocks.getMatrixAt(id, matrix);
+            rocks.getColorAt(id, tintRock);
+            chunk.setMatrixAt(j, matrix);
+            chunk.setColorAt(j, tintRock);
+          });
+          chunk.computeBoundingSphere();
+          chunk.matrixAutoUpdate = false;
+          rockField.add(chunk);
+        }
+        scene.add(rockField);
         const flora = [],
           leaf = new T.PlaneGeometry(1, 1, 8, 20),
           lp = leaf.attributes.position;
@@ -1168,20 +1232,16 @@ void main(){
         veins.fillRect(251, 0, 10, 2048);
         const venation = new T.CanvasTexture(veinCanvas);
 
-        const blades = new T.InstancedMesh(
-          leaf,
-          new T.MeshStandardMaterial({
-            map: venation,
-            bumpMap: venation,
-            bumpScale: 0.004,
-            roughness: 0.46,
-            vertexColors: true,
-            side: T.DoubleSide,
-          }),
-          9 * 207,
-        );
-        scene.add(blades);
-        blades.frustumCulled = false;
+        const bladeMaterial = new T.MeshStandardMaterial({
+          map: venation,
+          bumpMap: venation,
+          bumpScale: 0.004,
+          roughness: 0.46,
+          vertexColors: true,
+          side: T.DoubleSide,
+        });
+        const grassField = new T.Group();
+        scene.add(grassField);
         for (const [, x, z, a] of stops)
           for (let j = 0; j < 23; j++) {
             let angle = a + (j == 0 ? -0.72 : j == 1 ? 0.83 : rand() * 6.28),
@@ -1190,7 +1250,21 @@ void main(){
               Z = z - cos(angle) * r;
             if (!clearSite(X, Z)) flora.push([X, height(X, Z), Z, j < 2 ? 1.74 : 0.6 + rand() * 2]);
           }
-        blades.count = flora.length * 9;
+        const grassCells = [];
+        leaf.computeBoundingSphere();
+        const bladeExtent = leaf.boundingSphere.radius + leaf.boundingSphere.center.length();
+        for (const ids of cells(flora, ([x, y, z]) => [x, z])) {
+          const chunk = new T.InstancedMesh(leaf, bladeMaterial, ids.length * 9);
+          chunk.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          chunk.boundingSphere = new T.Sphere();
+          for (const id of ids) {
+            const [x, y, z, r] = flora[id];
+            chunk.boundingSphere.union(new T.Sphere(new T.Vector3(x, y - 0.12, z), r * bladeExtent));
+          }
+          chunk.matrixAutoUpdate = false;
+          grassField.add(chunk);
+          grassCells.push({ chunk, ids });
+        }
         flora.forEach(([x, y, z, r]) => shadow(x, z, r * 0.65));
         shade.needsUpdate = true;
         const wings = new T.PlaneGeometry(2, 1, 64, 16),
@@ -1214,8 +1288,44 @@ void main(){
           side: T.DoubleSide,
           roughness: 0.43,
         });
+        // Wing displacement is a sum of two phase components. As only Y
+        // changes, area-weighted face normals are also linear in these weights.
+        // Bake both once and let the GPU blend them, including for picking via Three.
+        function wingPose(a, b) {
+          const pose = wings.clone(),
+            p = pose.attributes.position;
+          for (let j = 0; j < p.count; j++) {
+            const x = orig[j * 3],
+              v = orig[j * 3 + 1],
+              w = Math.abs(x);
+            p.setXYZ(
+              j,
+              x,
+              0.44 * w ** 1.55 * (a * Math.cos(w * 1.6) - b * sin(w * 1.6)) +
+                0.13 * (1 - w) * (1 - 4 * v * v),
+              v * (1 - w ** 1.5) - 0.45 * w - 0.75 * Math.exp(-x * x * 290) * Math.max(0, -v * 2),
+            );
+          }
+          pose.normalizeNormals = () => {};
+          pose.computeVertexNormals();
+          return pose;
+        }
+        const wingBase = wingPose(0, 0),
+          wingA = wingPose(1, 0),
+          wingB = wingPose(0, 1);
+        for (const key of ["position", "normal"]) {
+          const base = wingBase.attributes[key];
+          wings.setAttribute(key, base);
+          wings.morphAttributes[key] = [wingA, wingB].map((pose) => {
+            const attr = pose.attributes[key];
+            for (let j = 0; j < attr.array.length; j++) attr.array[j] -= base.array[j];
+            return attr;
+          });
+        }
+        wings.morphTargetsRelative = true;
+        wings.boundingSphere = new T.Sphere(new T.Vector3(), 2);
         for (let i = 0; i < 12; i++) {
-          let ray = new T.Mesh(wings.clone(), velvet);
+          let ray = new T.Mesh(wings, velvet);
           ray.scale.setScalar(0.57 + rand() * 0.9);
           flock.push(ray);
           scene.add(ray);
@@ -1859,6 +1969,67 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         const reflection = { value: null },
           reflectionStrength = { value: 0 };
         let surfaceTarget;
+        const projectedCorner = new T.Vector4(),
+          cropMatrix = new T.Matrix4();
+        // Only draw the portion of the mirrored scene sampled by the pool.
+        // Include the maximum ripple displacement and bilinear filter footprint.
+        function cropReflection(mirror) {
+          const size = surfaceTarget.width;
+          let x0 = 1,
+            x1 = 0,
+            y0 = 1,
+            y1 = 0;
+          for (let i = 0; i < 4; i++) {
+            const p = projectedCorner
+              .set(
+                waterCenter.x + (i & 1 ? 4.04 : -4.04),
+                waterCenter.y + 0.013,
+                waterCenter.z + (i & 2 ? 2.81 : -2.81),
+                1,
+              )
+              .applyMatrix4(reflectTransform);
+            if (p.w <= 0.01) {
+              x0 = y0 = 0;
+              x1 = y1 = 1;
+              break;
+            }
+            const u = 0.5 + (0.5 * p.x) / p.w,
+              v = 0.5 + (0.5 * p.y) / p.w;
+            x0 = Math.min(x0, u);
+            y0 = Math.min(y0, v);
+            x1 = Math.max(x1, u);
+            y1 = Math.max(y1, v);
+          }
+          const left = Math.max(0, Math.floor((x0 - 0.065) * size)),
+            bottom = Math.max(0, Math.floor((y0 - 0.065) * size));
+          const width = Math.min(size, Math.ceil((x1 + 0.065) * size)) - left,
+            height = Math.min(size, Math.ceil((y1 + 0.065) * size)) - bottom;
+          if (width <= 0 || height <= 0) return false;
+          surfaceTarget.viewport.set(left, bottom, width, height);
+          surfaceTarget.scissor.copy(surfaceTarget.viewport);
+          surfaceTarget.scissorTest = true;
+          cropMatrix.set(
+            size / width,
+            0,
+            0,
+            (size - 2 * left - width) / width,
+            0,
+            size / height,
+            0,
+            (size - 2 * bottom - height) / height,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+          );
+          mirror.projectionMatrix.premultiply(cropMatrix);
+          mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+          return true;
+        }
         function reflectSpring() {
           reflectionStrength.value = 0;
           if (!spring.visible) return;
@@ -1901,6 +2072,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           p[14] = clip.w;
           mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
           reflectTransform.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+          if (!cropReflection(mirror)) return;
           const prior = renderer.getRenderTarget(),
             updates = renderer.shadowMap.autoUpdate;
           try {
@@ -1972,7 +2144,7 @@ void main(){
           black,
           shell,
           velvet,
-          blades.material,
+          bladeMaterial,
           ...prisms,
         ]);
         // Lumen Vale. Each flower has two layered whorls of curved petals.
@@ -2413,7 +2585,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           dust.material.color.setRGB(1 - k * 0.53, 0.87, 0.74 + k * 0.26);
           dust.material.opacity = 0.34 + k * 0.33;
           for (const m of metals) m.envMapIntensity = 0.87 - k * 0.79;
-          blades.material.emissive.setRGB(0.002 * k, 0.032 * k, 0.038 * k);
+          bladeMaterial.emissive.setRGB(0.002 * k, 0.032 * k, 0.038 * k);
           velvet.emissive.setRGB(0.018 * k, 0.06 * k, 0.069 * k);
           fixtures.forEach(
             (s, j) => (s.material.opacity = (0.08 + 0.75 * k) * (0.91 + 0.09 * sin(2 * t + j))),
@@ -2581,7 +2753,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           dish.rotation.y = mix(dish.rotation.y, complete ? 0.42 : -0.47, 1 - Math.exp(-dt * 1.6));
           dish.rotation.x = mix(dish.rotation.x, complete ? 0.52 : 1.05, 1 - Math.exp(-dt * 1.6));
         }
-        for (const set of [rocks, blades, crystals, rover, ...roots]) {
+        for (const set of [rockField, grassField, crystals, rover, ...roots]) {
           set.traverse((m) => {
             if (m.isMesh && !m.material.transparent && m !== lake && m.parent !== vapour) {
               m.castShadow = true;
@@ -3112,7 +3284,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           if (obj === rover && seen) return;
           if (occlude) {
             cast.far = hit.distance - 0.01;
-            if (cast.intersectObjects([rocks, blades, ground], false).length) return;
+            if (cast.intersectObjects([rockField, grassField, terrain], true).length) return;
           }
           return { hit, obj };
         }
@@ -3197,8 +3369,51 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           },
           true,
         );
+        // One frame per display refresh. At 120 Hz each frame has 8.33 ms.
+        const meter = document.createElement("output");
+        meter.hidden = true;
+        meter.style.cssText =
+          "position:fixed;right:20px;bottom:86px;z-index:12;background:#05111cdc;color:#bcf7ed;padding:7px 11px;border-radius:7px;pointer-events:none;font:12px monospace";
+        document.body.append(meter);
+        let sampleStart = 0,
+          frames = 0;
+        function resetMeter() {
+          frames = 0;
+          sampleStart = 0;
+          meter.textContent = "Measuring FPS…";
+        }
+        addEventListener("keydown", (e) => {
+          if (
+            e.code !== "KeyF" ||
+            e.repeat ||
+            e.ctrlKey ||
+            e.altKey ||
+            e.metaKey ||
+            relay.open ||
+            e.target.tagName === "INPUT"
+          )
+            return;
+          meter.hidden = !meter.hidden;
+          resetMeter();
+        });
+        document.addEventListener("visibilitychange", resetMeter);
+        function countFrame(now) {
+          if (meter.hidden) return;
+          if (!sampleStart) {
+            sampleStart = now;
+            return;
+          }
+          frames++;
+          const span = now - sampleStart;
+          if (span < 1000) return;
+          meter.textContent =
+            Math.round((1000 * frames) / span) + " FPS · " + (span / frames).toFixed(2) + " ms";
+          frames = 0;
+          sampleStart = now;
+        }
         function frame(now) {
           if (relay.open) {
+            if (sampleStart) resetMeter();
             mixWorld(now * 0.001);
             previous = now * 0.001;
             requestAnimationFrame(frame);
@@ -3266,22 +3481,26 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           cam.fov = mix(cam.fov, zoom, 1 - Math.exp(-dt * 8));
           cam.updateProjectionMatrix();
           sky.position.copy(cam.position);
-          flora.forEach(([x, y, z, r], i) => {
-            let near = Math.max(0, 1 - Math.hypot(x - cam.position.x, z - cam.position.z) / 10);
-            dummy.position.set(x, y - 0.12, z);
-            dummy.scale.setScalar(r);
-            for (let j = 0; j < 9; j++) {
-              dummy.rotation.set(
-                0.06 + j * 0.068 + 0.29 * near + 0.12 * sin(t * 1.5 + i + j * 0.2),
-                j * 2.4 + i,
-                0.08 * sin(t + i),
-                "YXZ",
-              );
-              dummy.updateMatrix();
-              blades.setMatrixAt(i * 9 + j, dummy.matrix);
+          for (const { chunk, ids } of grassCells) {
+            for (let local = 0; local < ids.length; local++) {
+              const i = ids[local],
+                [x, y, z, r] = flora[i];
+              let near = Math.max(0, 1 - Math.hypot(x - cam.position.x, z - cam.position.z) / 10);
+              dummy.position.set(x, y - 0.12, z);
+              dummy.scale.setScalar(r);
+              for (let j = 0; j < 9; j++) {
+                dummy.rotation.set(
+                  0.06 + j * 0.068 + 0.29 * near + 0.12 * sin(t * 1.5 + i + j * 0.2),
+                  j * 2.4 + i,
+                  0.08 * sin(t + i),
+                  "YXZ",
+                );
+                dummy.updateMatrix();
+                chunk.setMatrixAt(local * 9 + j, dummy.matrix);
+              }
             }
-          });
-          blades.instanceMatrix.needsUpdate = true;
+            chunk.instanceMatrix.needsUpdate = true;
+          }
           flock.forEach((ray, i) => {
             const a = t * 0.114 + i * 0.125,
               b = (i % 3) * 2.1,
@@ -3306,20 +3525,8 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
               0.17 * sin(a * 2),
               "YXZ",
             );
-            const p = ray.geometry.attributes.position;
-            for (let j = 0; j < p.count; j++) {
-              let x = orig[j * 3],
-                v = orig[j * 3 + 1],
-                w = Math.abs(x);
-              p.setXYZ(
-                j,
-                x,
-                0.44 * w ** 1.55 * sin(t * 2.4 + i - w * 1.6) + 0.13 * (1 - w) * (1 - 4 * v * v),
-                v * (1 - w ** 1.5) - 0.45 * w - 0.75 * Math.exp(-x * x * 290) * Math.max(0, -v * 2),
-              );
-            }
-            p.needsUpdate = true;
-            ray.geometry.computeVertexNormals();
+            ray.morphTargetInfluences[0] = sin(t * 2.4 + i);
+            ray.morphTargetInfluences[1] = cos(t * 2.4 + i);
           });
           dust.position.x = sin(t * 0.14) * 14;
           dust.position.y = sin(t * 0.36);
@@ -3340,6 +3547,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           refreshLighting();
           reflectSpring();
           renderer.render(scene, cam);
+          countFrame(now);
           requestAnimationFrame(frame);
         }
         frame(performance.now());
