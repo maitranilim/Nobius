@@ -671,7 +671,17 @@
           scene = new T.Scene(),
           cam = new T.PerspectiveCamera(65, 1, 0.06, 1800);
         function resize() {
-          renderer.setPixelRatio(Math.min(devicePixelRatio, 1.55, 2400 / innerWidth));
+          // Native display density, bounded only by this WebGL device's framebuffer limits.
+          const gl = renderer.getContext(),
+            limits = gl.getParameter(gl.MAX_VIEWPORT_DIMS),
+            edge = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+          renderer.setPixelRatio(
+            Math.min(
+              devicePixelRatio,
+              Math.min(edge, limits[0]) / innerWidth,
+              Math.min(edge, limits[1]) / innerHeight,
+            ),
+          );
           renderer.setSize(innerWidth, innerHeight);
           cam.aspect = innerWidth / innerHeight;
           cam.updateProjectionMatrix();
@@ -737,9 +747,10 @@
         }
         // Bake soft contact shadows into a single ground-space texture.
         const map = document.createElement("canvas");
-        map.width = map.height = 2048;
+        map.width = map.height = Math.min(4096, renderer.capabilities.maxTextureSize);
         const ctx = map.getContext("2d");
         ctx.fillStyle = "white";
+        ctx.scale(map.width / 2048, map.width / 2048);
         ctx.fillRect(0, 0, 2048, 2048);
         function shadow(x, z, r) {
           ctx.save();
@@ -778,7 +789,7 @@ uniform float t,flash,night; varying vec3 v;
 vec3 sun=normalize(vec3(.56,.245,-1.));
 `;
         const sky = new T.Mesh(
-          new T.SphereGeometry(1200, 48, 32),
+          new T.SphereGeometry(1200, 128, 80),
           new T.ShaderMaterial({
             side: T.BackSide,
             depthWrite: false,
@@ -873,7 +884,7 @@ void main(){
           }),
         );
         scene.add(sky);
-        const land = new T.PlaneGeometry(1100, 1100, 420, 420);
+        const land = new T.PlaneGeometry(1100, 1100, 640, 640);
         land.rotateX(-Math.PI / 2);
         const pos = land.attributes.position;
         for (let i = 0; i < pos.count; i++) {
@@ -887,10 +898,17 @@ void main(){
         const loader = new T.TextureLoader();
         function groundMap(channel) {
           const url =
-            "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dry_ground_rocks/dry_ground_rocks_" +
+            "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/dry_ground_rocks/dry_ground_rocks_" +
             channel +
-            "_1k.jpg";
-          const buffer = new Uint8Array(channel === "diff" ? [143, 112, 87, 255] : [128, 128, 255, 255]);
+            "_4k.jpg";
+          const buffer = new Uint8Array(
+            {
+              diff: [143, 112, 87, 255],
+              nor_gl: [128, 128, 255, 255],
+              disp: [93, 93, 93, 255],
+              arm: [128, 204, 0, 255],
+            }[channel],
+          );
           const fallback = new T.DataTexture(buffer, 1, 1);
           fallback.needsUpdate = true;
           const slot = { value: fallback };
@@ -898,7 +916,7 @@ void main(){
             url,
             (tex) => {
               tex.wrapS = tex.wrapT = T.RepeatWrapping;
-              tex.anisotropy = Math.min(6, renderer.capabilities.getMaxAnisotropy());
+              tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
               slot.value = tex;
               fallback.dispose();
             },
@@ -908,7 +926,9 @@ void main(){
           return slot;
         }
         const soil = groundMap("diff"),
-          relief = groundMap("nor_gl");
+          relief = groundMap("nor_gl"),
+          microHeight = groundMap("disp"),
+          surfaceData = groundMap("arm");
         const ground = new T.Mesh(
           land,
           new T.ShaderMaterial({
@@ -918,6 +938,8 @@ void main(){
               ...uniforms,
               soil,
               relief,
+              microHeight,
+              surfaceData,
             },
             vertexShader:
               "varying vec3 v,m;\n" +
@@ -929,7 +951,7 @@ void main(){
               T.ShaderLib.shadow.fragmentShader.split("void main()")[0] +
               noise +
               `
-uniform float twilight;uniform vec3 lamps[3],lampRGB[3];uniform sampler2D shade,soil,relief;varying vec3 m;
+uniform float twilight;uniform vec3 lamps[3],lampRGB[3];uniform sampler2D shade,soil,relief,microHeight,surfaceData;varying vec3 m;
 void main(){
  float dist=distance(v,cameraPosition);
  vec3 view=normalize(v-cameraPosition),normal=normalize(m);
@@ -937,10 +959,16 @@ void main(){
  float steep=smoothstep(.12,.56,1.-normal.y);
  float rock=clamp(steep+smoothstep(12.,29.,v.y),0.,1.);
  vec2 uv=(v.xz+vec2(.48,.28)*v.y)*.205;
+ // Two height samples refine near-field parallax without shifting distant slopes.
+ float closeUp=(1.-smoothstep(4.,22.,dist))*(1.-steep);
+ vec2 shift=view.xz*.0085*closeUp/max(.26,abs(dot(view,normal)));
+ vec2 tap=uv-shift*(texture2D(microHeight,uv).r-.364);
+ uv-=shift*(texture2D(microHeight,tap).r-.364);
+ vec3 arm=texture2D(surfaceData,uv).rgb;
  vec2 wide=mat2(.39,.92,-.92,.39)*uv*.369;
  vec3 grain=mix(texture2D(soil,uv).rgb,texture2D(soil,wide).rgb,smoothstep(.3,.7,g)*.65);
  vec3 bumps=texture2D(relief,uv).xyz*2.-1.;
- float detail=1.-smoothstep(7.,58.,dist);
+ float detail=1.-smoothstep(10.,70.,dist);
  float beds=v.y*2.4+.72*g+1.1*sin(v.x*.058+v.z*.031);
  float strata=.64*N(vec2(beds,0.))+.36*N(vec2(beds*4.8,0.));
  float ripples=cos(v.x*14.+v.z*7.+g*12.)*detail;
@@ -953,13 +981,13 @@ void main(){
  vec3 bn=normalize(normal+vec3(bumps.x*.63+.065*ripples,0.,-bumps.y*.63)*detail);
  float diffuse=max(0.,dot(bn,sun));
  float sh=mix(getShadowMask(),1.,smoothstep(19.,29.,dist));
- float ao=texture2D(shade,.5+v.xz/204.8).r;
+ float ao=texture2D(shade,.5+v.xz/204.8).r*mix(1.,clamp(.56+arm.r,.62,1.08),detail);
  float cloudShade=smoothstep(.34,.68,fb(v.xz*.024+vec2(.016*t,0.)));
  vec3 ambient=mix(vec3(.44,.49,.59),vec3(.108,.166,.305),night);
  vec3 direct=mix(vec3(1.18,1.09,.98),vec3(.28,.51,.86),night);
  vec3 col=base*(ambient*(.63+.37*normal.y)*mix(.38,1.,ao)+
    sh*(1.-.36*cloudShade)*direct*sqrt(diffuse));
- col+=.035*detail*pow(max(0.,dot(reflect(view,bn),sun)),12.)*sh;
+ col+=mix(.11,.018,arm.g)*detail*pow(max(0.,dot(reflect(view,bn),sun)),mix(60.,9.,arm.g))*sh;
  float storm=smoothstep(.04,.91,view.x*.85+view.z*.58);
  vec3 haze=mix(mix(vec3(.868,.786,.725),vec3(.63,.69,.731),twilight),vec3(.54,.54,.56),storm);
  haze=mix(haze,vec3(.107,.169,.271)+storm*vec3(-.03,-.04,-.105),night)+flash*.125*storm;
@@ -986,7 +1014,8 @@ void main(){
         const light = new T.DirectionalLight(0xffd39b, 3.15),
           sunDir = new T.Vector3(0.56, 0.245, -1).normalize();
         light.castShadow = true;
-        light.shadow.mapSize.set(2048, 2048);
+        const shadowSize = Math.min(4096, renderer.capabilities.maxTextureSize);
+        light.shadow.mapSize.set(shadowSize, shadowSize);
         Object.assign(light.shadow.camera, {
           left: -31,
           right: 31,
@@ -1002,10 +1031,10 @@ void main(){
         scene.add(light, light.target, hemi);
         // A sky probe matching the local sun, sand and horizon gives metal a warm reflected edge.
         const probe = document.createElement("canvas");
-        probe.width = 512;
-        probe.height = 256;
+        probe.width = 1024;
+        probe.height = 512;
         const pc = probe.getContext("2d"),
-          grad = pc.createLinearGradient(0, 0, 0, 256);
+          grad = pc.createLinearGradient(0, 0, 0, 512);
         for (const [stop, c] of [
           [0, "#27425c"],
           [0.28, "#7c9da9"],
@@ -1015,7 +1044,13 @@ void main(){
         ])
           grad.addColorStop(stop, c);
         pc.fillStyle = grad;
-        pc.fillRect(0, 0, 512, 256);
+        pc.fillRect(0, 0, 1024, 512);
+        const skyGlint = pc.createRadialGradient(339, 222, 2, 339, 222, 91);
+        skyGlint.addColorStop(0, "#ffffffff");
+        skyGlint.addColorStop(0.12, "#fff4e5ed");
+        skyGlint.addColorStop(1, "#ffcf9700");
+        pc.fillStyle = skyGlint;
+        pc.fillRect(0, 0, 1024, 512);
         const env = new T.CanvasTexture(probe);
         env.mapping = T.EquirectangularReflectionMapping;
         env.colorSpace = T.SRGBColorSpace;
@@ -1033,7 +1068,7 @@ void main(){
           ...sites,
         ];
         // Irregular mineral fragments with fissures and oxidized surfaces.
-        const basaltShape = new T.IcosahedronGeometry(1, 1),
+        const basaltShape = new T.IcosahedronGeometry(1, 2),
           stonePos = basaltShape.attributes.position;
         for (let i = 0; i < stonePos.count; i++) {
           const x = stonePos.getX(i),
@@ -1047,14 +1082,18 @@ void main(){
         const granite = patinaTexture();
         function patinaTexture() {
           const c = document.createElement("canvas");
-          c.width = c.height = 256;
+          c.width = c.height = 1024;
           const cx = c.getContext("2d"),
-            data = cx.createImageData(256, 256);
-          for (let i = 0; i < 65536; i++) {
-            const u = i % 256,
-              w = i >> 8;
+            data = cx.createImageData(1024, 1024);
+          for (let i = 0; i < 1024 * 1024; i++) {
+            const u = (i % 1024) / 4,
+              w = (i >> 10) / 4;
             const val =
-              70 + 80 * n(u * 0.04, w * 0.17) + 45 * n(u * 0.19, w * 0.41) + 59 * noiseTable[i];
+              70 +
+              80 * n(u * 0.04, w * 0.17) +
+              45 * n(u * 0.19, w * 0.41) +
+              39 * noiseTable[(i * 15731) & 65535] +
+              20 * n(u * 1.7, w * 2.2);
             data.data.set([val, val, val, 255], 4 * i);
           }
           cx.putImageData(data, 0, 0);
@@ -1080,12 +1119,20 @@ void main(){
         }
         scene.add(rocks);
         const flora = [],
-          leaf = new T.PlaneGeometry(1, 1, 3, 10),
+          leaf = new T.PlaneGeometry(1, 1, 8, 20),
           lp = leaf.attributes.position;
         for (let i = 0; i < lp.count; i++) {
           let y = lp.getY(i) + 0.5,
             x = lp.getX(i);
-          lp.setXYZ(i, x * 0.31 * Math.pow(sin(y * Math.PI), 0.65), y, y * y * 0.51 + x * x * 0.13);
+          lp.setXYZ(
+            i,
+            x * 0.31 * Math.pow(sin(y * Math.PI), 0.65),
+            y,
+            y * y * 0.51 +
+              x * x * 0.16 +
+              0.017 * Math.exp(-Math.abs(x) * 22) * sin(y * Math.PI) +
+              0.009 * sin(y * 17) * x,
+          );
         }
         leaf.computeVertexNormals();
         const colors = [];
@@ -1099,9 +1146,38 @@ void main(){
           );
         }
         leaf.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+        // Layer a fine branching vein pattern over the per-vertex gradient.
+        const veinCanvas = document.createElement("canvas");
+        veinCanvas.width = 512;
+        veinCanvas.height = 2048;
+        const veins = veinCanvas.getContext("2d");
+        veins.fillStyle = "#baccc5";
+        veins.fillRect(0, 0, 512, 2048);
+        for (let k = 0; k < 134; k++) {
+          const y = 2048 - 16 * k;
+          for (const end of [0, 512]) {
+            veins.beginPath();
+            veins.moveTo(256, y);
+            veins.quadraticCurveTo(end * 0.65 + 90, y - 22, end, y - 134 - 35 * sin(k));
+            veins.strokeStyle = k % 4 === 0 ? "#f5ffde" : "#789995";
+            veins.lineWidth = k % 4 === 0 ? 3 : 1.5;
+            veins.stroke();
+          }
+        }
+        veins.fillStyle = "#edffd5";
+        veins.fillRect(251, 0, 10, 2048);
+        const venation = new T.CanvasTexture(veinCanvas);
+
         const blades = new T.InstancedMesh(
           leaf,
-          new T.MeshStandardMaterial({ roughness: 0.5, vertexColors: true, side: T.DoubleSide }),
+          new T.MeshStandardMaterial({
+            map: venation,
+            bumpMap: venation,
+            bumpScale: 0.004,
+            roughness: 0.46,
+            vertexColors: true,
+            side: T.DoubleSide,
+          }),
           9 * 207,
         );
         scene.add(blades);
@@ -1117,7 +1193,7 @@ void main(){
         blades.count = flora.length * 9;
         flora.forEach(([x, y, z, r]) => shadow(x, z, r * 0.65));
         shade.needsUpdate = true;
-        const wings = new T.PlaneGeometry(2, 1, 28, 6),
+        const wings = new T.PlaneGeometry(2, 1, 64, 16),
           wp = wings.attributes.position,
           orig = wp.array.slice(),
           flock = [];
@@ -1159,8 +1235,8 @@ void main(){
         scene.add(dust);
         // Reuse shapes and weathered materials throughout the abandoned installations.
         const unit = new T.BoxGeometry(1, 1, 1, 6, 6, 6),
-          drum = new T.CylinderGeometry(1, 1, 1, 24),
-          ball = new T.SphereGeometry(1, 20, 14);
+          drum = new T.CylinderGeometry(1, 1, 1, 64),
+          ball = new T.SphereGeometry(1, 40, 28);
         // Rounded panel edges catch the low sunlight.
         const vertex = new T.Vector3(),
           edge = new T.Vector3();
@@ -1173,13 +1249,25 @@ void main(){
           unit.attributes.position.setXYZ(i, ...vertex);
         }
         const patina = document.createElement("canvas");
-        patina.width = patina.height = 256;
+        patina.width = patina.height = 1024;
         const paint = patina.getContext("2d");
         paint.fillStyle = "#eceae4";
+        paint.scale(4, 4);
         paint.fillRect(0, 0, 256, 256);
         for (let i = 0; i < 8500; i++) {
           paint.fillStyle = i % 6 ? "#34251b24" : "#90442133";
           paint.fillRect(rand() * 256, rand() * 256, rand() * 2, rand() ** 5 * 19 + 1);
+        }
+        // Preserve the world seed while layering in scratches and pitting.
+        for (let i = 0; i < 9600; i++) {
+          const u = noiseTable[i] * 256,
+            v = noiseTable[i + 9750] * 256;
+          paint.strokeStyle = i % 3 === 0 ? "#4d362c55" : "#fff7dd90";
+          paint.lineWidth = 0.15 + noiseTable[i + 20500] * 0.3;
+          paint.beginPath();
+          paint.moveTo(u, v);
+          paint.lineTo(u + noiseTable[i + 30300] ** 7 * 8, v + noiseTable[i + 41800] ** 8 * 2);
+          paint.stroke();
         }
         const wear = new T.CanvasTexture(patina);
         wear.colorSpace = T.SRGBColorSpace;
@@ -1217,14 +1305,19 @@ void main(){
         }
         const box = (p, m, ...a) => part(p, unit, m, ...a);
         function rim(p, m, x, y, z, r, th, start = 0, arc = Math.PI * 2) {
-          const ring = part(p, new T.TorusGeometry(r, th, 8, 64, arc), m, x, y, z);
+          const ring = part(p, new T.TorusGeometry(r, th, 16, 128, arc), m, x, y, z);
           ring.rotation.z = start;
           return ring;
         }
         function line(p, m, points, r = 0.045) {
           return part(
             p,
-            new T.TubeGeometry(new T.CatmullRomCurve3(points.map((a) => new T.Vector3(...a))), 22, r, 7),
+            new T.TubeGeometry(
+              new T.CatmullRomCurve3(points.map((a) => new T.Vector3(...a))),
+              48,
+              r,
+              14,
+            ),
             m,
             0,
             0,
@@ -1384,8 +1477,8 @@ void main(){
         part(
           dish,
           new T.LatheGeometry(
-            Array.from({ length: 15 }, (_, i) => new T.Vector2(i * 0.15, i * i * 0.0036)),
-            48,
+            Array.from({ length: 43 }, (_, i) => new T.Vector2(i * 0.05, i * i * 0.0004)),
+            96,
           ),
           shell,
           0,
@@ -1491,7 +1584,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         const bubbles = Array.from({ length: 22 }, (_, i) =>
           part(vapour, ball, i % 2 ? ice : bone, rand() * 4 - 2, 0, rand() * 2 - 1),
         );
-        const lake = part(spring, new T.CircleGeometry(1, 96), fluid, 0, 0.11, 0, 4.03, 2.8, 1);
+        const lake = part(spring, new T.CircleGeometry(1, 192), fluid, 0, 0.11, 0, 4.03, 2.8, 1);
         lake.rotation.x = -Math.PI / 2;
         let updateWater = () => {};
         async function enableWater() {
@@ -1500,8 +1593,8 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           if (!adapter) return;
           const dev = await adapter.requestDevice(),
             surface = document.createElement("canvas");
-          surface.width = 512;
-          surface.height = 320;
+          surface.width = 1536;
+          surface.height = 960;
           const gpu = surface.getContext("webgpu"),
             format = navigator.gpu.getPreferredCanvasFormat();
           gpu.configure({ device: dev, format, alphaMode: "opaque" });
@@ -1511,7 +1604,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
  @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  let xy=vec2f(f32((i<<1u)&2u),f32(i&2u));return vec4f(xy*2.-1.,0.,1.);}
  @fragment fn fs(@builtin(position) pos:vec4f)->@location(0) vec4f{
- let p=pos.xy/vec2f(256.,160.)-1.;
+ let p=pos.xy/vec2f(768.,480.)-1.;
  let r=length(p);var q=p;
  for(var i=1.;i<5.;i+=1.){q+=.055*sin(q.yx*6.*i+t*.64+sin(q.xy*5.))/i;}
  let w=sin(54.*q.y+t+3.*sin(q.x*13.-t*.5))+cos(25.*length(q)-t*1.5);
@@ -1537,7 +1630,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           tex.generateMipmaps = false;
           tex.minFilter = T.LinearFilter;
           const material = new T.MeshBasicMaterial({ map: tex });
-          let last = -1;
+
           function fallback() {
             lake.material = fluid;
             updateWater = () => {};
@@ -1547,8 +1640,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           dev.lost.then(fallback);
           dev.onuncapturederror = fallback;
           updateWater = (t) => {
-            if (t - last < 0.05 || cam.position.distanceTo(spring.position) > 28) return;
-            last = t;
+            if (cam.position.distanceTo(spring.position) > 28) return;
             try {
               dev.queue.writeBuffer(u, 0, new Float32Array([t]));
               const enc = dev.createCommandEncoder(),
@@ -1757,22 +1849,111 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         vault.add(glow);
         glow.position.set(0, 1.9, 1);
         // View-dependent surface highlights and a wave front in local pool coordinates.
+        const reflectedView = new T.PerspectiveCamera();
+        const waterPlane = new T.Plane(),
+          clip = new T.Vector4(),
+          corner = new T.Vector4(),
+          look = new T.Vector3(),
+          waterCenter = new T.Vector3(),
+          reflectTransform = new T.Matrix4();
+        const reflection = { value: null },
+          reflectionStrength = { value: 0 };
+        let surfaceTarget;
+        function reflectSpring() {
+          reflectionStrength.value = 0;
+          if (!spring.visible) return;
+          lake.getWorldPosition(waterCenter);
+          const distance = cam.position.distanceTo(waterCenter);
+          if (distance > 25 || cam.position.y < waterCenter.y + 0.05) return;
+          cam.updateMatrixWorld();
+          const gaze = cam.getWorldDirection(look);
+          if (gaze.dot(waterCenter.clone().sub(cam.position)) < -4) return;
+          if (!surfaceTarget) {
+            const size = Math.min(2048, renderer.capabilities.maxTextureSize);
+            surfaceTarget = new T.WebGLRenderTarget(size, size, { depthBuffer: true });
+            reflection.value = surfaceTarget.texture;
+          }
+          const mirror = reflectedView;
+          mirror.position.copy(cam.position);
+          mirror.position.y = 2 * waterCenter.y - cam.position.y;
+          look.y = -look.y;
+          mirror.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+          mirror.up.y *= -1;
+          mirror.lookAt(look.add(mirror.position));
+          mirror.updateMatrixWorld();
+          mirror.projectionMatrix.copy(cam.projectionMatrix);
+          // Clip all geometry below the liquid, including the surrounding ground.
+          waterPlane.setComponents(0, 1, 0, -waterCenter.y).applyMatrix4(mirror.matrixWorldInverse);
+          clip.set(waterPlane.normal.x, waterPlane.normal.y, waterPlane.normal.z, waterPlane.constant);
+          const p = mirror.projectionMatrix.elements;
+          corner.set(
+            (Math.sign(clip.x) + p[8]) / p[0],
+            (Math.sign(clip.y) + p[9]) / p[5],
+            -1,
+            (1 + p[10]) / p[14],
+          );
+          const denom = corner.dot(clip);
+          if (denom <= 0.001) return;
+          clip.multiplyScalar(2 / denom);
+          p[2] = clip.x;
+          p[6] = clip.y;
+          p[10] = clip.z + 1;
+          p[14] = clip.w;
+          mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+          reflectTransform.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+          const prior = renderer.getRenderTarget(),
+            updates = renderer.shadowMap.autoUpdate;
+          try {
+            lake.visible = splash.visible = false;
+            sky.position.copy(mirror.position);
+            renderer.shadowMap.autoUpdate = false;
+            renderer.setRenderTarget(surfaceTarget);
+            renderer.render(scene, mirror);
+            reflectionStrength.value = Math.min(1, (25 - distance) * 0.2);
+          } finally {
+            sky.position.copy(cam.position);
+            lake.visible = splash.visible = true;
+            renderer.setRenderTarget(prior);
+            renderer.shadowMap.autoUpdate = updates;
+          }
+        }
         const splash = part(
           spring,
-          new T.CircleGeometry(1, 96),
+          new T.CircleGeometry(1, 192),
           new T.ShaderMaterial({
-            uniforms: { t: clock, origin: { value: new T.Vector2() }, start: { value: -30 } },
+            uniforms: {
+              t: clock,
+              night,
+              reflection,
+              reflectionStrength,
+              reflectTransform: { value: reflectTransform },
+              origin: { value: new T.Vector2() },
+              start: { value: -30 },
+            },
             transparent: true,
             depthWrite: false,
             vertexShader: `varying vec3 w;varying vec2 q;void main(){q=position.xy*vec2(4.03,2.8);w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-            fragmentShader: `uniform vec2 origin;uniform float start,t;varying vec2 q;varying vec3 w;
- void main(){float d=length(q-origin);float wave=d-(t-start)*1.72;
- float ripples=exp(-wave*wave*1.9)*(.55+.45*cos(wave*21.));
+            fragmentShader: `uniform vec2 origin;uniform float start,t,night,reflectionStrength;
+uniform mat4 reflectTransform;uniform sampler2D reflection;varying vec2 q;varying vec3 w;
+void main(){
+ vec2 delta=q-origin;float d=length(delta);
+ float wave=d-(t-start)*1.72;
+ float envelope=exp(-wave*wave*1.85);
+ vec2 slope=vec2(sin(7.*q.x+3.*q.y+t)+.4*sin(q.y*28.+t*1.7),cos(10.*q.y+t*1.35)+.62*sin(q.x*14.-t))*.006;
+ slope+=delta/max(.01,d)*sin(wave*21.)*envelope*.045;
  vec3 eye=normalize(cameraPosition-w);
- float fresnel=pow(1.-max(0.,eye.y),4.);
- float streak=.5+.5*sin(q.y*27.+sin(q.x*9.+t)+t);
- vec3 c=mix(vec3(.085,.12,.205),vec3(.98,.72,.53),fresnel*.88+.11*streak);
- gl_FragColor=vec4(c+vec3(.62,.91,.85)*ripples,.57+.4*ripples);}`,
+ vec3 n=normalize(vec3(slope.x*2.3,1.,slope.y*2.3));
+ float fresnel=.085+.915*pow(1.-max(0.,dot(n,eye)),4.);
+ vec4 pos=reflectTransform*vec4(w,1.);
+ vec2 coord=pos.xy/max(.001,pos.w)*.5+.5+slope;
+ vec3 reflected=texture2D(reflection,clamp(coord,.002,.998)).rgb;
+ float highlight=pow(max(0.,dot(reflect(-eye,n),normalize(vec3(.56,.245,-1.)))),250.);
+ vec3 tint=mix(vec3(.13,.18,.27),vec3(.035,.055,.115),night);
+ vec3 glow=vec3(.37,.85,.94)*envelope*(.48+.52*cos(wave*21.));
+ float weight=clamp((.34+fresnel*.83)*reflectionStrength,0.,.94);
+ vec3 color=mix(tint,reflected,weight)+glow+highlight*.84;
+ gl_FragColor=vec4(color,.45+min(.4,weight*.42)+.12*envelope);
+}`,
           }),
           0,
           0.123,
@@ -1856,11 +2037,11 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           buds = [];
         function petal(x, y, z, a, size, rise, color) {
           const first = verts.length / 3;
-          for (let j = 0; j <= 12; j++) {
-            const v = j / 12,
+          for (let j = 0; j <= 20; j++) {
+            const v = j / 20,
               w = size * (0.012 + 0.21 * Math.pow(sin(v * Math.PI), 0.69));
-            for (let k = 0; k <= 6; k++) {
-              const u = k / 6,
+            for (let k = 0; k <= 10; k++) {
+              const u = k / 10,
                 b = u * 2 - 1,
                 d = v * size * (0.88 + 0.1 * cos(v * 3)),
                 side = w * b;
@@ -1872,8 +2053,8 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
               uvs.push(u, v);
               rootData.push(x, y, z);
               hues.push(...color);
-              const p = first + j * 7 + k;
-              if (j && k) indices.push(p - 8, p - 7, p, p - 8, p, p - 1);
+              const p = first + j * 11 + k;
+              if (j && k) indices.push(p - 12, p - 11, p, p - 12, p, p - 1);
             }
           }
         }
@@ -2034,7 +2215,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
  gl_FragColor=vec4(c,1.);
  }`,
         });
-        const moss = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), carpet, 4700);
+        const moss = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), carpet, 4700);
         let count = 0;
         for (let j = 0; j < 4700; j++) {
           const x = rand() * 13 - 6.5,
@@ -3157,6 +3338,7 @@ gl_FragColor=vec4(mix(col+response*.16,mix(vec3(.63,.71,.77),vec3(.059,.099,.186
           updateRover(dt);
           updateWater(t);
           refreshLighting();
+          reflectSpring();
           renderer.render(scene, cam);
           requestAnimationFrame(frame);
         }
