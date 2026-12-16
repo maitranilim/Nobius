@@ -607,6 +607,107 @@
           font-size: 12px;
         }
       }
+      .actions {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      #ui .actions button {
+        margin: 0;
+        min-height: 44px;
+      }
+      #ui #centerView,
+      #ui #gyro {
+        gap: 6px;
+      }
+      #ui #gyro[aria-pressed="true"] {
+        background: #b5ffec;
+        border-color: #b5ffec;
+        color: #062327;
+      }
+      #ui #gyro[aria-pressed="false"] {
+        background: #092330cf;
+        color: #b5ffec;
+        border-color: #b5ffec66;
+      }
+      #ui #gyro[aria-busy="true"] {
+        color: #fbdcb2;
+      }
+      #motionMessage {
+        position: fixed;
+        top: max(18vh, 86px);
+        left: 50%;
+        transform: translateX(-50%);
+        pointer-events: none;
+        width: max-content;
+        max-width: 88vw;
+        z-index: 15;
+        text-align: center;
+        line-height: 1.4;
+        background: #031521e8;
+        color: #ddfffa;
+        border: 1px solid #97ffe43d;
+        border-radius: 14px;
+        padding: 12px 16px;
+      }
+      @media (max-width: 510px) {
+        #ui header button {
+          min-height: 40px;
+          padding-inline: 8px;
+        }
+        #ui #centerView,
+        #ui #action {
+          padding: 10px 12px;
+        }
+        #ui #gyro {
+          gap: 4px;
+        }
+      }
+      @media (max-width: 380px) {
+        #ui header strong {
+          display: none;
+        }
+        #ui header nav {
+          width: 100%;
+          justify-content: space-between;
+        }
+        #ui #centerView svg {
+          display: none;
+        }
+      }
+      @media (max-height: 510px) and (orientation: landscape) {
+        #hint {
+          display: none;
+        }
+        #ui footer {
+          gap: 5px;
+        }
+        #ui h1 {
+          font-size: 32px;
+          margin: 0.08em 0;
+        }
+        #ui footer small {
+          display: none;
+        }
+        #ui .actions {
+          margin-top: 6px;
+        }
+        #ui #places button {
+          padding-block: 8px;
+        }
+        #ui #detail {
+          max-width: 85vw;
+          font-size: 12px;
+        }
+        #ui aside {
+          top: 64px;
+          max-height: calc(100dvh - 72px);
+          overflow: auto;
+          z-index: 4;
+        }
+      }
     </style>
     <dialog id="relay">
       <header><small id="mode"></small><button id="closeRelay">Close</button></header>
@@ -620,6 +721,7 @@
       <p id="status" role="status"></p>
       <button id="send" hidden>Transmit signal ↗</button>
     </dialog>
+    <div role="status" aria-live="polite" hidden id="motionMessage"></div>
     <div id="toast" role="status" hidden>
       <small>Rover sighting</small>
       <div>Super Explorer</div>
@@ -631,6 +733,21 @@
         <strong><i></i>NOBIUS</strong>
         <nav>
           <button id="garden">✧ Lumen Vale</button>
+          <button hidden id="gyro" aria-pressed="false" title="Look around by moving your device">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="8" />
+              <ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-35 12 12)" />
+              <circle cx="12" cy="12" r="1.5" fill="currentColor" /></svg
+            ><span>Gyro</span>
+          </button>
           <button id="phase" aria-label="Toggle night lighting" aria-pressed="false">Night</button>
           <button id="mix" aria-expanded="false">♫ &nbsp; Audio</button
           ><button id="hide">Hide controls</button>
@@ -650,7 +767,24 @@
           <small>The mineral sea</small>
           <h1 aria-live="polite">Amber Shelf</h1>
           <p id="detail"></p>
-          <button hidden id="action"></button>
+          <div class="actions">
+            <button hidden id="action"></button>
+            <button hidden id="centerView" title="Center the view on this location">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="7.5" />
+                <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
+                <circle cx="12" cy="12" r="1.6" /></svg
+              >Recenter
+            </button>
+          </div>
         </div>
         <nav id="places" aria-label="Travel to viewpoint"></nav>
       </footer>
@@ -3246,7 +3380,205 @@ void main(){
           previous = 0;
         cam.rotation.order = "YXZ";
         cam.position.set(0, height(0, 0) + 2.2, 0);
+        // Use the browser's fused orientation for absolute samples, relative to the user's
+        // chosen pose. No angular-velocity integration, compass permission or camera access.
+        const gyroButton = $("#gyro"),
+          centerButton = $("#centerView"),
+          motionMessage = $("#motionMessage");
+        const touchDevice = navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
+        gyroButton.hidden = !touchDevice;
+        if (touchDevice) $("#hint").textContent = "Drag to look · Tap Gyro to steer with your phone";
+        const motion = {
+          state: "off",
+          generation: 0,
+          watchdog: 0,
+          notice: 0,
+          anchor: false,
+          valid: false,
+          yaw: 0,
+          pitch: 0,
+          angle: 0,
+          offset: 0,
+          basePitch: 0,
+          settleUntil: 0,
+        };
+        const radians = Math.PI / 180,
+          orientationEuler = new T.Euler(),
+          attitude = new T.Quaternion(),
+          screenTurn = new T.Quaternion(),
+          screenNormal = new T.Vector3(0, 0, 1),
+          earthToWorld = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2),
+          rightAxis = new T.Vector3(),
+          neutralAxis = new T.Vector3(),
+          direction = new T.Vector3(),
+          inversePose = new T.Quaternion();
+        function motionNote(text, ms = 3200) {
+          clearTimeout(motion.notice);
+          motionMessage.textContent = text;
+          motionMessage.hidden = false;
+          motion.notice = setTimeout(() => (motionMessage.hidden = true), ms);
+        }
+        function setMotionState(state) {
+          motion.state = state;
+          const busy = state === "requesting" || state === "waiting";
+          gyroButton.setAttribute("aria-pressed", String(state === "on"));
+          gyroButton.setAttribute("aria-busy", String(busy));
+          gyroButton.querySelector("span").textContent = busy ? "Cancel" : "Gyro";
+          centerButton.hidden = state !== "on" || !!flight;
+        }
+        function screenDegrees() {
+          return window.screen.orientation?.angle ?? window.orientation ?? 0;
+        }
+        function rebaseMotion() {
+          motion.anchor = false;
+          motion.valid = false;
+        }
+        function pausedMotion() {
+          return document.hidden || !!drag || !!flight || !!aim || relay.open;
+        }
+        function rotateScreen() {
+          rebaseMotion();
+          motion.angle = screenDegrees();
+          motion.settleUntil = performance.now() + 270;
+        }
+        function stopMotion(message) {
+          ++motion.generation;
+          clearTimeout(motion.watchdog);
+          window.removeEventListener("deviceorientation", orientationSample);
+          window.screen.orientation?.removeEventListener?.("change", rotateScreen);
+          window.removeEventListener("orientationchange", rotateScreen);
+          rebaseMotion();
+          setMotionState("off");
+          if (message) motionNote(message, 4200);
+        }
+        function orientationSample({ alpha, beta, gamma }) {
+          if (motion.state !== "waiting" && motion.state !== "on") return;
+          if (![alpha, beta, gamma].every(Number.isFinite) || document.hidden) return;
+          if (motion.angle !== screenDegrees()) rotateScreen();
+          if (performance.now() < motion.settleUntil) return;
+          if (motion.state === "waiting") {
+            clearTimeout(motion.watchdog);
+            setMotionState("on");
+            motionNote("Gyro on · Turn to look around. Drag to adjust.", 2700);
+          }
+          if (pausedMotion()) {
+            rebaseMotion();
+            return;
+          }
+          // DeviceOrientation uses intrinsic Z-X'-Y'' in an east/north/up world.
+          orientationEuler.set(beta * radians, gamma * radians, alpha * radians, "ZXY");
+          attitude
+            .setFromEuler(orientationEuler)
+            .premultiply(earthToWorld)
+            .multiply(screenTurn.setFromAxisAngle(screenNormal, -motion.angle * radians));
+          if (!motion.anchor) {
+            // Choose a level reference ray perpendicular to the screen's right edge,
+            // even if the phone is initially tilted toward the player.
+            rightAxis.set(1, 0, 0).applyQuaternion(attitude);
+            if (Math.hypot(rightAxis.x, rightAxis.z) < 0.01) {
+              rightAxis.set(0, 0, -1).applyQuaternion(attitude);
+              rightAxis.set(-rightAxis.z, 0, rightAxis.x);
+            }
+            const heading = Math.atan2(rightAxis.z, rightAxis.x);
+            neutralAxis
+              .set(sin(heading), 0, -cos(heading))
+              .applyQuaternion(inversePose.copy(attitude).invert());
+            motion.offset = yaw - heading;
+            motion.basePitch = pitch;
+            motion.yaw = yaw;
+            motion.pitch = pitch;
+            motion.anchor = motion.valid = true;
+            return;
+          }
+          direction.copy(neutralAxis).applyQuaternion(attitude);
+          const horizontal = Math.hypot(direction.x, direction.z);
+          if (horizontal > 0.045) motion.yaw = motion.offset + Math.atan2(direction.x, -direction.z);
+          motion.pitch = T.MathUtils.clamp(
+            motion.basePitch + Math.atan2(direction.y, horizontal),
+            -1.48,
+            1.48,
+          );
+        }
+        function steer(dt) {
+          if (motion.state !== "on") return;
+          if (pausedMotion()) {
+            rebaseMotion();
+            return;
+          }
+          if (!motion.valid) return;
+          const amount = 1 - Math.exp(-dt * 18);
+          const delta = motion.yaw - yaw;
+          yaw += Math.atan2(sin(delta), cos(delta)) * amount;
+          pitch = mix(pitch, motion.pitch, amount);
+        }
+        function awaitSensor() {
+          clearTimeout(motion.watchdog);
+          if (document.hidden) return;
+          motion.watchdog = setTimeout(() => {
+            if (motion.state === "waiting")
+              stopMotion("No motion data. Check motion access or drag to look around.");
+          }, 5000);
+        }
+        gyroButton.onclick = async () => {
+          if (motion.state !== "off") {
+            stopMotion("Gyro off · Drag to look around.");
+            return;
+          }
+          audioPanel(false);
+          if (!window.isSecureContext) {
+            motionNote("Open Nobius over HTTPS for motion controls. You can still drag to look.", 5100);
+            return;
+          }
+          const api = window.DeviceOrientationEvent;
+          if (!api) {
+            motionNote("Motion controls unavailable here. Drag to look around.");
+            return;
+          }
+          const id = ++motion.generation;
+          setMotionState("requesting");
+          try {
+            if (typeof api.requestPermission === "function") {
+              const permission = await api.requestPermission();
+              if (id !== motion.generation) return;
+              if (permission !== "granted") {
+                stopMotion("Motion access denied. Allow it in browser settings or drag to look.");
+                return;
+              }
+            }
+            rebaseMotion();
+            motion.angle = screenDegrees();
+            motion.settleUntil = 0;
+            setMotionState("waiting");
+            motionNote("Hold your phone comfortably. Move it slightly to start.");
+            window.addEventListener("deviceorientation", orientationSample, { passive: true });
+            window.screen.orientation?.addEventListener?.("change", rotateScreen);
+            window.addEventListener("orientationchange", rotateScreen);
+            awaitSensor();
+          } catch (err) {
+            if (id === motion.generation)
+              stopMotion("Motion access unavailable. Check browser permissions or drag to look.");
+          }
+        };
+        centerButton.onclick = () => {
+          if (flight || relay.open) return;
+          rebaseMotion();
+          aim = scope ? [-0.372, 0.325] : [stops[active][3], arrivalPitch(active)];
+          zoom = scope ? 26 : 65;
+        };
+        document.addEventListener("visibilitychange", () => {
+          if (motion.state === "off") return;
+          rebaseMotion();
+          if (motion.state === "waiting") awaitSensor();
+        });
+        window.addEventListener("pagehide", () => {
+          if (motion.state !== "off") stopMotion();
+        });
+        function arrivalPitch(index) {
+          return [0.1, 0.1, 0.215, -0.09, 0.1, -0.05, 0.1, -0.22, -0.055][index];
+        }
+
         function travel(i) {
+          rebaseMotion();
           const [name, x, z, a] = stops[i];
           aim = null;
           if (active === i && scope) {
@@ -3293,6 +3625,7 @@ void main(){
           if (!flight && e.button === 0) {
             aim = null;
             canvas.style.cursor = "grabbing";
+            rebaseMotion();
             canvas.setPointerCapture(e.pointerId);
             drag = [e.clientX, e.clientY, yaw, pitch, 0];
           }
@@ -3331,7 +3664,10 @@ void main(){
             audioPanel(false);
           }
           if (flight || e.target.tagName === "INPUT") return;
-          if (e.key.startsWith("Arrow")) aim = null;
+          if (e.key.startsWith("Arrow")) {
+            aim = null;
+            rebaseMotion();
+          }
           if (e.key === "ArrowLeft") yaw -= 0.09;
           if (e.key === "ArrowRight") yaw += 0.09;
           if (e.key === "ArrowUp") pitch += 0.06;
@@ -4099,6 +4435,7 @@ void main(){
         function openRelay() {
           if (active !== 6 || flight) return;
           audioPanel(false);
+          rebaseMotion();
           relay.showModal();
           radio("open");
           if (!order) buildBoard();
@@ -4197,11 +4534,14 @@ void main(){
             "Pulse the grove",
           ];
           $("#detail").textContent = scope
-            ? "Drag to pan and scroll to adjust magnification."
+            ? touchDevice
+              ? "Drag to pan or use Gyro to look around."
+              : "Drag to pan and scroll to adjust magnification."
             : active === 6 && complete
               ? "Watch the returning signal above the dish."
               : notes[active];
           $("#action").hidden = !!flight;
+          centerButton.hidden = !!flight || motion.state !== "on";
           $("#action").textContent = labels[active] + "   ›";
         }
         place();
@@ -4497,6 +4837,7 @@ void main(){
           );
           flash.value = Math.pow(Math.max(0, sin(t * 0.53)), 32) * 0.46;
           animateSites(t, dt);
+          steer(dt);
           if (flight) {
             let f = flight,
               [, x, z] = stops[active],
@@ -4514,23 +4855,7 @@ void main(){
               Z,
             );
             yaw = f.yaw + f.delta * k;
-            pitch =
-              mix(
-                f.pitch,
-                active === 2
-                  ? 0.215
-                  : active === 8
-                    ? -0.055
-                    : active === 3
-                      ? -0.09
-                      : active === 7
-                        ? -0.22
-                        : active === 5
-                          ? -0.05
-                          : 0.1,
-                k,
-              ) -
-              0.23 * sin(k * Math.PI);
+            pitch = mix(f.pitch, arrivalPitch(active), k) - 0.23 * sin(k * Math.PI);
             if (u >= 1) {
               flight = null;
               place();
@@ -4541,7 +4866,11 @@ void main(){
               weight = 1 - Math.exp(-dt * 7);
             yaw += Math.atan2(sin(delta), cos(delta)) * weight;
             pitch = mix(pitch, aim[1], weight);
-            if (Math.abs(sin(delta)) < 0.0005 && Math.abs(aim[1] - pitch) < 0.0005) aim = null;
+            if (
+              Math.abs(Math.atan2(sin(delta), cos(delta))) < 0.0005 &&
+              Math.abs(aim[1] - pitch) < 0.0005
+            )
+              aim = null;
           }
           pitch = T.MathUtils.clamp(pitch, -1.48, 1.48);
           cam.rotation.set(pitch, -yaw, 0);
