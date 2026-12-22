@@ -1,0 +1,38 @@
+name: World browser checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stormfront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: npm install --no-save --ignore-scripts three@0.160.0 playwright-core@1.55.0
+      - name: Test the scene and build the offline edition
+        run: |
+          node world/check.mjs node_modules/three
+          mkdir -p dist
+          node world/pack.mjs node_modules/three dist/index.html
+      - name: Run Stormfront in Chrome
+        run: node world/browser-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stormfront-review
+          path: review/
+          retention-days: 7
+          if-no-files-found: warn
