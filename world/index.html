@@ -1142,10 +1142,16 @@ void main(){
               surfaceData,
             },
             vertexShader:
-              "varying vec3 v,m;\n" +
+              "varying vec3 v,m;uniform float tempest;\n" +
               T.ShaderLib.shadow.vertexShader.replace(
                 "void main() {",
-                "void main() {v=position;m=normal;",
+                `void main() {
+  v=position;m=normal;
+  vec2 local=position.xz-vec2(36.,16.);
+  float d=dot(local,vec2(.8827,.4699));
+  float slide=tempest*smoothstep(67.,90.,d)*(1.-smoothstep(.43,.89,abs(dot(local,vec2(-.4699,.8827)))/max(d,1.)));
+  v.y=mix(v.y,4.09,slide);`,
+              ).replace("#include <begin_vertex>", "vec3 transformed=v;",
               ),
             fragmentShader:
               T.ShaderLib.shadow.fragmentShader.split("void main()")[0] +
@@ -1156,6 +1162,21 @@ uniform float twilight;uniform vec3 lamps[3],lampRGB[3];uniform sampler2D shade,
 void main(){
  float dist=distance(v,cameraPosition);
  vec3 view=normalize(v-cameraPosition),normal=normalize(m);
+ // In the flooded basin no dry-ground texture, parallax or foliage shadow
+ // can contribute. Keep the transition shader for the approach flight.
+ if(tempest>.998) {
+   float rough=N(v.xz*5.)+.36*N(v.xz*16.);
+   vec3 rock=vec3(.028,.043,.073)*(.49+rough);
+   vec3 mineral=wetRock(rock,v,view,normal,.85,dist);
+   float distant=smoothstep(42.,197.,dist);
+   vec3 fog=mix(vec3(.324,.348,.488),vec3(.138,.156,.244),night);
+   float rain=N(view.xz*vec2(63.,13.)+weatherTime*.16);
+   fog*=.83+.31*rain;
+   vec3 c=mix(mineral,fog,distant)+vec3(.25,.24,.41)*discharge*(.05+.45*distant);
+   if(hdrPass)c=mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));
+   gl_FragColor=vec4(c,1.);
+   return;
+ }
  float g=fb(v.xz*.31+v.y*.35);
  float steep=smoothstep(.12,.56,1.-normal.y);
  float rock=clamp(steep+smoothstep(12.,29.,v.y),0.,1.);
@@ -1226,15 +1247,15 @@ void main(){
  vec3 rockTint=base*vec3(.49,.64,.83)*(.33+.88*diffuse*sh)*mix(1.,.48,night)*mix(.49,1.,ao);
  float stream=fb(vec2(view.x*.47-view.z,view.y*.074)*52.+vec2(.38*t,.31*t));
  float silt=fb(view.xz*vec2(12.,23.)+view.y*7.+vec2(-.31*t,.1*t));
- float mist=1.-exp(-.009*dist*(.24+.64*drift));
+ float mist=1.-exp(-.006*dist*(.24+.64*drift));
  vec3 bank=mix(vec3(.196,.237,.32),vec3(.069,.077,.16),night);
  bank*=(.38+1.1*silt+.4*stream);
  vec3 electric=vec3(.39,.53,.82)*discharge*(.12+.48*diffuse+.41*storm*stream);
  bank+=vec3(.10,.075,.14)*exp(-abs(view.y-.14)*12.)*(.5+stream);
  vec3 wet=wetRock(rockTint,v,view,bn,ao,dist);
- float nearField=1.-smoothstep(48.,96.,dist);
+ float nearField=1.-smoothstep(63.,147.,dist);
  vec3 mineral=mix(rockTint,wet,nearField);
- col=mix(col,mix(mineral,bank,mist)+electric*.52,tempest);
+ col=mix(col,mix(mineral,bank,mist)+electric*.11,tempest);
  }
  gl_FragColor=vec4(col,1.);
 }
@@ -1369,7 +1390,7 @@ void main(){
         stoneMat.bumpMap = granite;
         stoneMat.bumpScale = 0.07;
         const dummy = new T.Object3D(),
-          rocks = new T.InstancedMesh(basaltShape, stoneMat, 3800);
+          rocks = new T.InstancedMesh(basaltShape, stoneMat, 7200);
         for (let i = 0; i < rocks.count; i++) {
           let x = rand() * 160 - 80,
             z = rand() * 160 - 80,
@@ -1577,8 +1598,8 @@ void main(){
         scene.add(dust);
         // Camera-relative precipitation. Both endpoints use the same wrapped trajectory.
         const rainGeometry = new T.BufferGeometry(),
-          rainData = new Float32Array(3800 * 6);
-        for (let i = 0; i < 3800; i++) {
+          rainData = new Float32Array(7200 * 6);
+        for (let i = 0; i < 7200; i++) {
           const j = i * 6;
           rainData[j] = rainData[j + 3] = noiseTable[i + 811] * 36;
           rainData[j + 1] = rainData[j + 4] = noiseTable[7100 + i] * 18;
@@ -1588,7 +1609,7 @@ void main(){
         rainGeometry.setAttribute(
           "tip",
           new T.Float32BufferAttribute(
-            Array.from({ length: 7600 }, (_, i) => i % 2),
+            Array.from({ length: rainData.length / 3 }, (_, i) => i % 2),
             1,
           ),
         );
@@ -1604,8 +1625,8 @@ void main(){
  float speed= .75+.47*fract(position.x*7.);
  vec3 velocity=vec3(1.65,-15.2,-2.83)*speed;
  vec3 p=mod(position+weatherTime*velocity,vec3(36.,18.,36.))-vec3(18.,9.,18.);
- fade=tempest*(.136+.21*discharge)*(1.-.84*tip)*smoothstep(1.,3.,length(p))*(1.-smoothstep(11.,17.,length(p)));
- gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p+velocity*.019*tip,1.);
+ fade=tempest*(.073+.065*discharge)*(1.-.84*tip)*smoothstep(1.,3.,length(p))*(1.-smoothstep(11.,17.,length(p)));
+ gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p+velocity*.024*tip,1.);
  }`,
             fragmentShader: `varying float fade;void main(){gl_FragColor=vec4(.63,.79,1.,fade);}`,
           }),
@@ -2198,13 +2219,13 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             .multiplyScalar(950);
           return target;
         }
-        const stormCore = skyTarget(Stormfront.bearing, 0.412, 425),
+        const stormCore = skyTarget(Stormfront.bearing, 0.421, 425),
           moonTarget = skyTarget(-0.372, 0.32, 148);
         // Regenerate the stepped leader and branches for each flash. Reuse
         // one dynamic line buffer for the channel and its thinner tributaries.
         const strike = group(scene, 0, 0, 0);
         const lightning = new T.LineBasicMaterial({
-          color: new T.Color(0xded5ff).multiplyScalar(3.7),
+          color: new T.Color(0xd7b7ff).multiplyScalar(5.8),
           transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending,
           vertexColors: true,
         });
@@ -2216,7 +2237,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         channel.frustumCulled = false;
         strike.add(channel);
         const coreMaterial = new T.MeshBasicMaterial({
-          color: new T.Color(0xe4ccff).multiplyScalar(3),
+          color: new T.Color(0xe4baff).multiplyScalar(24),
           transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending,
         });
         const cores = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 5), coreMaterial, 72);
@@ -2245,7 +2266,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
               if (!level) {
                 dummy.position.copy(last).lerp(pt, .5);
                 dummy.quaternion.setFromUnitVectors(up, pt.clone().sub(last).normalize());
-                dummy.scale.set(.035, pt.distanceTo(last) + .045, .035);
+                dummy.scale.set(.124, pt.distanceTo(last) + .092, .124);
                 dummy.updateMatrix();
                 cores.setMatrixAt(i-1, dummy.matrix);
               }
@@ -2254,25 +2275,25 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
                 const end = pt.clone().add(new T.Vector3(
                   (Math.random() - .5) * span * 2, -span * .67, (Math.random() - .5) * span * 1.7
                 ));
-                branch(pt, end, level ? 7 : 20, power * .27, level + 1);
+                branch(pt, end, level ? 7 : 20, power * .155, level + 1);
               }
               last = pt;
             }
           }
-          branch(new T.Vector3(3, height, -1), new T.Vector3(), 72, 1, 0);
+          branch(new T.Vector3(5, height, -1), new T.Vector3(), 72, 1, 0);
           boltShape.setDrawRange(0, count);
           boltShape.attributes.position.needsUpdate = boltShape.attributes.color.needsUpdate = true;
           cores.instanceMatrix.needsUpdate = true;
         }
         function thunderbolt(t, manual) {
-          const bearing = Stormfront.bearing + (manual ? .19 : (Math.random() - .41) * .52);
-          const range = manual ? 48 : 62 + Math.random() * 18;
+          const bearing = Stormfront.bearing + (manual ? .253 : .24 + (Math.random() - .5) * .31);
+          const range = manual ? 62 : 54 + Math.random() * 17;
           activeSince[2] = t;
-          nextStrike = t + 6 + Math.random() * 8;
+          nextStrike = t + 5.3 + Math.random() * 4.8;
           const x = Stormfront.x0 + sin(bearing) * range, z = Stormfront.z0 - cos(bearing) * range;
           strike.position.set(x, height(x,z) - .17, z);
-          strike.rotation.y = Math.random() * 6.28;
-          forkBolt(range * .395);
+          strike.rotation.y = -bearing + .25 * Math.random();
+          forkBolt(range * .343);
           boltAxis.value.set(sin(bearing), .34, -cos(bearing)).normalize();
           arcLight.position.lerpVectors(cam.position, strike.position, .26);
           arcLight.position.y += 7;
@@ -2376,8 +2397,10 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
           return true;
         }
-        let floodTarget;
+        let floodTarget, lastFlood = -Infinity, lastPulse = 0, lastHDR;
+        const floodPose = new T.Quaternion();
         function reflectWater() {
+          const priorWet = uniforms.wetMirror.value;
           uniforms.wetMirror.value = 0;
           reflectionStrength.value = 0;
           const basin = divide.root.visible && tempest.value > .34;
@@ -2390,6 +2413,20 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           const gaze = cam.getWorldDirection(look);
           if (!basin && gaze.dot(waterCenter.clone().sub(cam.position)) < -4) return;
           if (basin) {
+            // Reflect at up to 40 Hz while stationary. Camera motion, lightning and
+            // exposure changes invalidate the previous projected view immediately.
+            if (priorWet && !flight && lastHDR === hdr.value && !aim &&
+                clock.value - lastFlood < .024 && Math.abs(discharge.value-lastPulse)<.025 &&
+                Math.abs(cam.quaternion.dot(floodPose))>.9999999 &&
+                reflectedView.projectionMatrix.elements[5] === cam.projectionMatrix.elements[5] &&
+                reflectedView.projectionMatrix.elements[0] === cam.projectionMatrix.elements[0]) {
+              uniforms.wetMirror.value = priorWet;
+              return;
+            }
+            lastFlood = clock.value;
+            lastPulse = discharge.value;
+            lastHDR = hdr.value;
+            floodPose.copy(cam.quaternion);
             const scale = Math.min(.55, 1152 / Math.max(canvas.width, canvas.height));
             const w = Math.max(1, Math.round(canvas.width*scale));
             const h = Math.max(1, Math.round(canvas.height*scale));
@@ -3297,6 +3334,7 @@ void main(){
           hemi.color.lerp(uniforms.mineralLight.value, .13 + .09 * k);
           dust.visible = tempest.value < .3;
           grassField.visible = tempest.value < .84;
+          rockField.visible = tempest.value < .91;
           bladeMaterial.emissive.setRGB(0.002 * k, 0.032 * k, 0.038 * k);
           velvet.emissive.setRGB(0.018 * k, 0.06 * k, 0.069 * k);
           fixtures.forEach(
@@ -3456,16 +3494,16 @@ void main(){
           );
           tempest.value = mix(tempest.value, active === 2 ? 1 : 0, 1 - Math.exp(-dt * 2.1));
           if (active === 2 && !flight && !document.hidden) {
-            if (nextStrike === 0) nextStrike = t + 1.2;
+            if (nextStrike === 0) nextStrike = t + .82;
             if (t >= nextStrike) thunderbolt(t, false);
           }
           const elapsedBolt = age(2);
           const pulse = gentle.matches ? .22 * Math.exp(-elapsedBolt * 2.3)
-            : Math.min(1, Math.exp(-elapsedBolt * 6.4) +
+            : Math.min(1, Math.exp(-elapsedBolt * 4.6) +
                 .48 * Math.exp(-Math.pow((elapsedBolt - .133) * 34, 2)));
           discharge.value = pulse;
           strike.visible = pulse > 0.004;
-          lightning.opacity = coreMaterial.opacity = Math.sqrt(pulse);
+          lightning.opacity = coreMaterial.opacity = Math.pow(pulse,.32);
           arcLight.intensity = 145 * pulse;
           flash.value = Math.max(flash.value, pulse * 0.69);
           light.intensity = mix(2.85, 1.12, night.value) * (1 - 0.72 * tempest.value) + pulse * 3;
@@ -3690,7 +3728,7 @@ void main(){
           if (motion.state !== "off") stopMotion();
         });
         function arrivalPitch(index) {
-          return [0.1, 0.1, 0.215, -0.09, 0.1, -0.05, 0.1, -0.22, -0.055][index];
+          return [0.1, 0.1, 0.18, -0.09, 0.1, -0.05, 0.1, -0.22, -0.055][index];
         }
 
         function travel(i) {
@@ -4928,6 +4966,9 @@ void main(){
         }
         function renderWorld() {
           hdr.value = prepareFilm();
+          // Stormfront receives light from its overcast sky and local emitters.
+          // The directional shadow pass is for the other eight sunlit stops.
+          renderer.shadowMap.autoUpdate = tempest.value < .998;
           reflectWater();
           if (!hdr.value) {
             renderer.render(scene, cam);
@@ -5014,7 +5055,9 @@ void main(){
           }
           pitch = T.MathUtils.clamp(pitch, -1.48, 1.48);
           cam.rotation.set(pitch, -yaw, 0);
-          cam.fov = mix(cam.fov, zoom, 1 - Math.exp(-dt * 8));
+          const panoramic = tempest.value * Math.max(0, Math.min(1, (1.5 - cam.aspect) / 1.06));
+          const fieldOfView = Math.min(119, zoom * (1 + .77 * panoramic));
+          cam.fov = mix(cam.fov, fieldOfView, 1 - Math.exp(-dt * 14));
           cam.updateProjectionMatrix();
           sky.position.copy(cam.position);
           for (const { chunk, ids } of grassCells) {
@@ -5111,6 +5154,7 @@ void main(){
           yaw = angle;
           pitch = arrivalPitch(active);
           tempest.value = active === 2 ? 1 : 0;
+          if (active === 2) cam.fov = 65 * (1 + .77 * T.MathUtils.clamp((1.5-cam.aspect)/1.06,0,1));
           place();
         }
         startSound();
