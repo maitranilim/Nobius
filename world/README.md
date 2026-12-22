@@ -6,7 +6,7 @@ The world runs in a WebGL browser. Use headphones for the spatial mix. Click or 
 
 Serve the repository root locally with `python3 -m http.server 8080`. Open [Stormfront](http://localhost:8080/world/#stormfront) or [the original Amber Shelf landing](http://localhost:8080/world/). Keep the files under `world/` together. This version uses the pinned Three.js r160 script and optional Poly Haven ground maps. The app retains its procedural terrain if those maps are unavailable.
 
-Drag to look around, scroll to zoom, or use the arrow keys. Select a location in the route bar to travel. Use **Night** for the alternate lighting pass and **Hide controls** for a clear view. **B** toggles the bloom pipeline on compatible hardware. **F** displays the frame rate. Gyro controls require a compatible touch device, a secure context and sensor access.
+Drag to look around, scroll to zoom, or use the arrow keys. Hold the scene for 350 ms, slide to a map point and release. Releasing away from the points leaves the map open for a tap. **M** opens the same map. Use **1–9** for direct flights or **[** and **]** to move in sequence. **Space** triggers the local interaction when the scene has focus. The signals counter records each zone you interact with in local browser storage. Use **N** for dark mode, **?** for shortcuts and **Esc** to dismiss panels or restore the HUD. **B** toggles the bloom pipeline on compatible hardware. **F** displays the frame rate. Gyro controls require a compatible touch device, a secure context and sensor access.
 
 | Location | What to try |
 | --- | --- |
@@ -35,3 +35,10 @@ The packer verifies the Three.js file against the source page's integrity value,
 ## Verification
 
 The Node checks cover script syntax, continuity of the volume noise, basin placement, train motion, finite transforms, reduced motion, thunder scheduling and cleanup. They use an instrumented audio graph. To check playback on a device, compare the levels with **Audio**, turn away from the train, test mute during a strike, then switch zones and listen for lingering sources. Check the storm eye, reflection, relay and water controls in both light settings. Use **F** on the target device to measure performance.
+
+
+## Production
+
+Import the repository root into Vercel. The root configuration checks the scene, verifies the pinned Three.js build and serves only the standalone HTML from `dist`. The root URL opens Stormfront. Use the URL fragment after flying to share a particular zone.
+
+The renderer follows display refresh. It monitors GPU frame time asynchronously when available and adjusts pixel ratio, cloud samples and multisampling in tiers. The target is 8.33 ms on a 120 Hz device. Software WebGL tests confirm interaction and rendering. Measure native performance with **F** on the target hardware.
