@@ -223,5 +223,5 @@ function createAtlas({ $, canvas, stops, height, active, travel, look, use, bloc
   });
   updateSignals();
   sync();
-  return {sync, discover, steer};
+  return {sync, discover, steer, close: () => open(null)};
 }

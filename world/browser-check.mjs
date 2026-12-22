@@ -22,13 +22,14 @@ try {
   assert.equal(await page.locator("h1").textContent(), "Stormfront");
   const capture = async name => {
     const jpeg = await page.screenshot({type:"jpeg",quality:72,path:"review/"+name+".jpg"});
-    assert(jpeg.length > 9000, "Unexpectedly small frame");
+    assert(jpeg.length > 9000, "Unexpectedly small "+name+" frame ("+jpeg.length+" bytes)");
     // Keep a compact inline still available to CI clients without artifact access.
     const thumb=jpeg;
     for(let i=0;i<thumb.length;i+=2400)
       console.log("frame-"+name+" "+thumb.subarray(i,i+2400).toString("base64"));
   };
   await capture("arrival");
+  await page.evaluate(()=>new Promise(done=>{let n=0;function settle(){ if(++n>=8) done();else requestAnimationFrame(settle); }settle(); }));
   const samples=await page.evaluate(()=>new Promise(resolve=>{
     const t=[];
     function step(ts){ t.push(ts); if(t.length<10)requestAnimationFrame(step); else resolve(t.slice(1).map((v,i)=>Math.round((v-t[i])*100)/100)); }
@@ -76,6 +77,9 @@ try {
   await capture("eye");
   assert.match(await page.locator("#journal").textContent(),/1 \/ 9/);
   await page.setViewportSize({width:390,height:844});
+  // Resize events are asynchronous. Wait for the renderer to change its
+  // drawing buffer before stepping the suspended animation.
+  await page.waitForFunction(()=>document.querySelector("canvas").clientHeight===844);
   await step(650);
   await capture("portrait");
   await page.mouse.move(190,660);
@@ -91,6 +95,11 @@ try {
   await click("#places button:nth-child(9)");
   await step();
   assert.equal(await page.locator("h1").textContent(),"Lumen Vale");
+  await press("7");
+  await step();
+  await press("Space");
+  assert(await page.locator("#relay").isVisible());
+  await click("#closeRelay");
   await press("3");
   await step();
   assert.equal(await page.locator("h1").textContent(),"Stormfront");
