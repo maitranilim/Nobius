@@ -21,10 +21,10 @@ try {
   await page.waitForSelector("#ui:not([hidden])");
   assert.equal(await page.locator("h1").textContent(), "Stormfront");
   const capture = async name => {
-    const jpeg = await page.screenshot({type:"jpeg",quality:88,path:"review/"+name+".jpg"});
+    const jpeg = await page.screenshot({type:"jpeg",quality:72,path:"review/"+name+".jpg"});
     assert(jpeg.length > 9000, "Unexpectedly small frame");
     // Keep a compact inline still available to CI clients without artifact access.
-    const thumb=await page.screenshot({type:"jpeg",quality:52});
+    const thumb=jpeg;
     for(let i=0;i<thumb.length;i+=2400)
       console.log("frame-"+name+" "+thumb.subarray(i,i+2400).toString("base64"));
   };
@@ -37,9 +37,23 @@ try {
   console.log("Chrome frame intervals (software WebGL, ms)",JSON.stringify(samples));
   await page.keyboard.press("f");
   await page.keyboard.press("f");
-  await page.mouse.click(480,180);
+  // Step the actual application RAF one frame at a time so slow software
+  // rasterizers can capture the discharge before its short flash decays.
+  await page.evaluate(() => {
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = fn => {
+      if(fn.name !== "frame") return raf.call(window,fn);
+      window.drawScene = fn;
+    };
+  });
+  await page.waitForFunction(() => !!window.drawScene);
+  await page.evaluate(() => {
+    document.querySelector("#action").click();
+    window.drawScene(performance.now()+115);
+  });
   await capture("eye");
   await page.setViewportSize({width:390,height:844});
+  await page.evaluate(() => window.drawScene(performance.now()+650));
   await capture("portrait");
   assert.deepEqual(errors,[]);
 } finally {
