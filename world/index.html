@@ -796,6 +796,8 @@
       integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O"
       crossorigin="anonymous"
     ></script>
+    <script src="./stormfront.js"></script>
+    <script src="./acoustics.js"></script>
     <script>
       "use strict";
       const $ = (s) => document.querySelector(s),
@@ -856,11 +858,12 @@
           ["Lumen Vale", -52, -51, 0],
         ];
         function height(x, z) {
+          const floor = Stormfront.floorHeight(x, z, rawHeight(x, z), n);
           for (const [, a, b] of sites) {
             const d = Math.hypot(x - a, z - b + 5);
-            if (d < 19) return mix(4, rawHeight(x, z), smooth(Math.max(0, (d - 11) / 8)));
+            if (d < 19) return mix(4, floor, smooth(Math.max(0, (d - 11) / 8)));
           }
-          return rawHeight(x, z);
+          return floor;
         }
         function clearSite(x, z) {
           return sites.some(([, a, b]) => Math.hypot(x - a, z - b + 7) < 6.3);
@@ -916,6 +919,10 @@
         const clock = { value: 0 },
           flash = { value: 0 },
           uniforms = {
+            ...Stormfront.volume(T),
+            flood: { value: null },
+            wetMirror: { value: 0 },
+            floodProjection: { value: new T.Matrix4() },
             shade: { value: shade },
             t: clock,
             flash,
@@ -945,6 +952,7 @@ vec3 sun=normalize(vec3(.56,.245,-1.));
               noise +
               `
 uniform float twilight;
+${Stormfront.clouds}
 float starField(vec2 p,float scale,float cutoff){
  vec2 uv=p*scale, cell=floor(uv);
  float id=hash(cell);
@@ -956,6 +964,12 @@ float starField(vec2 p,float scale,float cutoff){
 }
 void main(){
  vec3 d=normalize(v);float h=max(0.,d.y),s=max(0.,dot(d,sun));
+ if(tempest>.998){
+   vec3 c=supercell(d);
+   if(hdrPass)c=mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));
+   gl_FragColor=vec4(c,1.);
+   return;
+ }
  float storm=smoothstep(.04,.91,d.x*.85+d.z*.58);
  vec3 horizon=mix(vec3(.89,.819,.748),vec3(.69,.79,.84),twilight);
  vec3 day=mix(horizon,vec3(.055,.244,.386),1.-exp(-h*3.42));
@@ -1047,40 +1061,7 @@ void main(){
  col+=vec3(1.,.85,.66)*sunGlow*(1.-night)*(1.-cloud*.72);
  float dust=fb(d.xz*6.+vec2(t*.055,h*9.));
  col=mix(col,mix(vec3(.49,.46,.45)+dust*.21,vec3(.055,.081,.14)+dust*.061,night)+flash*.13,storm*(1.-smoothstep(.02,.12+dust*.37,h)));
- // A tilted supercell with a hollow centre, rotating cloud bands and rain curtains.
- if(tempest>.001){
- vec3 axis=normalize(vec3(.883,.459,.47));
- vec3 right=normalize(cross(axis,vec3(0,1,0)));
- vec2 uvStorm=vec2(dot(d,right),dot(d,cross(right,axis)));
- float front=smoothstep(.10,.79,dot(d,axis));
- vec3 lead=mix(vec3(.165,.204,.258),vec3(.042,.052,.112),night);
- vec3 skyBase=mix(col*.4,lead*(.55+.8*dust),.74);
- if(front>.0){
- vec2 q=uvStorm;q.y*=1.58;q.y+=.12*q.x;
- float r=length(q),a=atan(q.y,q.x);
- float turn=2.1*log(.055+r)-.126*t;
- vec2 bandUV=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*q;
- float curl=fb(bandUV*8.+vec2(.05*t,1.6));
- float cloudMass=fb(bandUV*vec2(19.,15.)+3.1*curl);
- float ragged=fb(q*42.+vec2(.08*t,.02*t));
- float R=r+.088*(curl-.5)+.029*(ragged-.5);
- float rib=.5+.5*sin(49.*R+2.*a-.43*t+3.*cloudMass);
- float depth=smoothstep(.22,.79,.64*cloudMass+.36*curl+.135*rib);
- float halo=exp(-abs(R-.17)*12.);
- float rim=exp(-abs(R-.143)*116.);
- vec3 vapor=mix(vec3(.012,.016,.041),mix(vec3(.33,.39,.47),vec3(.16,.18,.32),night),depth*depth);
- vapor+=vec3(.34,.19,.43)*halo*(.32+1.7*depth);
- vapor+=vec3(.48,.76,1.)*(rim*.91+exp(-abs(R-.22)*50.)*rib*.26);
- vapor*=smoothstep(.109,.145,R);
- float shaft=fb(vec2(51.*(q.x+.14*q.y)+t*.42,q.y*2.+t*.28));
- float rain=(1.-smoothstep(-.48,-.12,q.y+.12*curl))*(.12+.68*shaft);
- vapor=mix(vapor,lead*1.48,rain);
- float hot=exp(-5.*length(d-boltAxis));
- vapor+=vec3(.54,.72,1.)*discharge*hot*(.34+1.6*depth);
- skyBase=mix(skyBase,vapor,front);
- }
- col=mix(col,skyBase,tempest);
- }
+ if(tempest>.001) col=mix(col,supercell(d),tempest);
  gl_FragColor=vec4(col,1.);
 }
 `,
@@ -1156,6 +1137,7 @@ void main(){
               T.ShaderLib.shadow.fragmentShader.split("void main()")[0] +
               noise +
               `
+${Stormfront.puddles}
 uniform float twilight;uniform vec3 lamps[3],lampRGB[3];uniform sampler2D shade,soil,relief,microHeight,surfaceData;varying vec3 m;
 void main(){
  float dist=distance(v,cameraPosition);
@@ -1218,7 +1200,10 @@ void main(){
  bank*=(.38+1.1*silt+.4*stream);
  vec3 electric=vec3(.39,.53,.82)*discharge*(.12+.48*diffuse+.41*storm*stream);
  bank+=vec3(.10,.075,.14)*exp(-abs(view.y-.14)*12.)*(.5+stream);
- col=mix(col,mix(rockTint,bank,mist)+electric,tempest);
+ vec3 wet=wetRock(rockTint,v,view,bn,ao,dist);
+ float nearField=1.-smoothstep(48.,96.,dist);
+ vec3 mineral=mix(rockTint,wet,nearField);
+ col=mix(col,mix(mineral,bank,mist)+electric*.52,tempest);
  }
  gl_FragColor=vec4(col,1.);
 }
@@ -1312,7 +1297,7 @@ void main(){
         const stops = [
           ["Amber Shelf", 0, 0, 0],
           ["Salt Basin", -35, -23, -1.18],
-          ["Stormfront", 36, 16, 2.06],
+          ["Stormfront", Stormfront.x0, Stormfront.z0, Stormfront.bearing],
           ["Eastern Rim", 6, 43, -0.37],
           ...sites,
         ];
@@ -1463,7 +1448,7 @@ void main(){
               r = j < 2 ? 4.8 : 6 + rand() * 21,
               X = x + sin(angle) * r,
               Z = z - cos(angle) * r;
-            if (!clearSite(X, Z)) flora.push([X, height(X, Z), Z, j < 2 ? 1.74 : 0.6 + rand() * 2]);
+            if (!clearSite(X, Z) && Stormfront.basin(X, Z) < 0.2) flora.push([X, height(X, Z), Z, j < 2 ? 1.74 : 0.6 + rand() * 2]);
           }
         const grassCells = [];
         leaf.computeBoundingSphere();
@@ -1582,12 +1567,12 @@ void main(){
             transparent: true,
             depthWrite: false,
             blending: T.AdditiveBlending,
-            vertexShader: `attribute float tip;uniform float t,tempest,discharge; varying float fade;
+            vertexShader: `attribute float tip;uniform float weatherTime,tempest,discharge; varying float fade;
  void main(){
  float speed= .75+.47*fract(position.x*7.);
- vec3 velocity=vec3(4.,-13.,-7.)*speed;
- vec3 p=mod(position+t*velocity,vec3(36.,18.,36.))-vec3(18.,9.,18.);
- fade=tempest*(.102+.17*discharge)*(1.-.84*tip)*smoothstep(1.,3.,length(p))*(1.-smoothstep(11.,17.,length(p)));
+ vec3 velocity=vec3(1.65,-15.2,-2.83)*speed;
+ vec3 p=mod(position+weatherTime*velocity,vec3(36.,18.,36.))-vec3(18.,9.,18.);
+ fade=tempest*(.136+.21*discharge)*(1.-.84*tip)*smoothstep(1.,3.,length(p))*(1.-smoothstep(11.,17.,length(p)));
  gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p+velocity*.019*tip,1.);
  }`,
             fragmentShader: `varying float fade;void main(){gl_FragColor=vec4(.63,.79,1.,fade);}`,
@@ -2181,45 +2166,85 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             .multiplyScalar(950);
           return target;
         }
-        const stormCore = skyTarget(2.06, 0.387, 390),
+        const stormCore = skyTarget(Stormfront.bearing, 0.412, 425),
           moonTarget = skyTarget(-0.372, 0.32, 148);
-        const strike = group(scene, 36 + sin(2.06) * 67, 0, 16 - cos(2.06) * 67);
-        const lightning = new T.MeshBasicMaterial({
-          color: 0xf6eeff,
-          transparent: true,
-          depthWrite: false,
-          fog: false,
-          blending: T.AdditiveBlending,
+        // Regenerate the stepped leader and branches for each flash. Reuse
+        // one dynamic line buffer for the channel and its thinner tributaries.
+        const strike = group(scene, 0, 0, 0);
+        const lightning = new T.LineBasicMaterial({
+          color: new T.Color(0xded5ff).multiplyScalar(3.7),
+          transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending,
+          vertexColors: true,
         });
-        function fork(x, y, z, steps, dx, width) {
-          const pts = [];
-          for (let i = 0; i <= steps; i++) {
-            pts.push([x, y, z]);
-            x += dx + (rand() - 0.5) * 2.4;
-            y -= 1.08;
-            z += rand() - 0.5;
-          }
-          line(strike, lightning, pts, width);
-          return pts;
-        }
-        const path = fork(0, 39, 0, 39, 0.06, 0.145);
-        for (const i of [5, 11, 16, 20]) fork(...path[i], 11, i % 2 ? 0.92 : -0.92, 0.054);
+        const boltShape = new T.BufferGeometry();
+        for (const attr of ["position", "color"])
+          boltShape.setAttribute(attr, new T.BufferAttribute(new Float32Array(4096 * 3), 3)
+            .setUsage(T.DynamicDrawUsage));
+        const channel = new T.LineSegments(boltShape, lightning);
+        channel.frustumCulled = false;
+        strike.add(channel);
+        const coreMaterial = new T.MeshBasicMaterial({
+          color: new T.Color(0xe4ccff).multiplyScalar(3),
+          transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending,
+        });
+        const cores = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 5), coreMaterial, 72);
+        cores.frustumCulled = false;
+        strike.add(cores);
         strike.visible = false;
         let nextStrike = Infinity;
         const gentle = matchMedia("(prefers-reduced-motion: reduce)");
         const arcLight = new T.PointLight(0x99bcff, 0, 74, 1.5);
         scene.add(arcLight);
+        function forkBolt(height) {
+          let count = 0;
+          const up = new T.Vector3(0, 1, 0);
+          function branch(start, end, segments, power, level) {
+            let last = start;
+            for (let i = 1; i <= segments; i++) {
+              const f = i / segments, pt = start.clone().lerp(end, f);
+              const spread = Math.sin(f * Math.PI) * (level ? .43 : 1.12);
+              pt.x += spread * (Math.sin(f * 11) + Math.random() - .5);
+              pt.z += spread * (Math.cos(f * 17) + Math.random() - .5);
+              const brightness = power * (level ? 1 - f * .94 : 1);
+              for (const p of [last, pt]) {
+                boltShape.attributes.position.setXYZ(count, p.x, p.y, p.z);
+                boltShape.attributes.color.setXYZ(count++, brightness, brightness, brightness);
+              }
+              if (!level) {
+                dummy.position.copy(last).lerp(pt, .5);
+                dummy.quaternion.setFromUnitVectors(up, pt.clone().sub(last).normalize());
+                dummy.scale.set(.035, pt.distanceTo(last) + .045, .035);
+                dummy.updateMatrix();
+                cores.setMatrixAt(i-1, dummy.matrix);
+              }
+              if (level < 2 && i % (level ? 9 : 8) === 4 && f < .86) {
+                const span = level ? 2 : 4 + 6 * Math.random();
+                const end = pt.clone().add(new T.Vector3(
+                  (Math.random() - .5) * span * 2, -span * .67, (Math.random() - .5) * span * 1.7
+                ));
+                branch(pt, end, level ? 7 : 20, power * .27, level + 1);
+              }
+              last = pt;
+            }
+          }
+          branch(new T.Vector3(3, height, -1), new T.Vector3(), 72, 1, 0);
+          boltShape.setDrawRange(0, count);
+          boltShape.attributes.position.needsUpdate = boltShape.attributes.color.needsUpdate = true;
+          cores.instanceMatrix.needsUpdate = true;
+        }
         function thunderbolt(t, manual) {
-          const bearing = 2.06 + (Math.random() - 0.5) * (manual ? 0.48 : 1.28);
+          const bearing = Stormfront.bearing + (manual ? .19 : (Math.random() - .41) * .52);
           const range = manual ? 48 : 62 + Math.random() * 18;
           activeSince[2] = t;
           nextStrike = t + 6 + Math.random() * 8;
-          strike.position.set(36 + sin(bearing) * range, 0, 16 - cos(bearing) * range);
+          const x = Stormfront.x0 + sin(bearing) * range, z = Stormfront.z0 - cos(bearing) * range;
+          strike.position.set(x, height(x,z) - .17, z);
           strike.rotation.y = Math.random() * 6.28;
-          strike.scale.set(0.68 + Math.random() * 0.68, range / 78, 1);
-          boltAxis.value.set(sin(bearing), 0.34, -cos(bearing)).normalize();
-          arcLight.position.set(36 + sin(bearing) * 13, 9, 16 - cos(bearing) * 13);
-          thunder(Math.sin(bearing - yaw), range / 343, manual);
+          forkBolt(range * .395);
+          boltAxis.value.set(sin(bearing), .34, -cos(bearing)).normalize();
+          arcLight.position.lerpVectors(cam.position, strike.position, .26);
+          arcLight.position.y += 7;
+          if (audioOn && ac?.state === "running") acoustics?.thunder(strike.position, manual);
         }
         // A transparent energy field inside the arch.
         const veil = part(
@@ -2319,16 +2344,27 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
           return true;
         }
-        function reflectSpring() {
+        let floodTarget;
+        function reflectWater() {
+          uniforms.wetMirror.value = 0;
           reflectionStrength.value = 0;
-          if (!spring.visible) return;
-          lake.getWorldPosition(waterCenter);
+          const basin = divide.root.visible && tempest.value > .34;
+          if (!basin && !spring.visible) return;
+          if (basin) waterCenter.set(Stormfront.x0, Stormfront.sea, Stormfront.z0);
+          else lake.getWorldPosition(waterCenter);
           const distance = cam.position.distanceTo(waterCenter);
-          if (distance > 25 || cam.position.y < waterCenter.y + 0.05) return;
+          if (distance > 25 || cam.position.y < waterCenter.y + .05) return;
           cam.updateMatrixWorld();
           const gaze = cam.getWorldDirection(look);
-          if (gaze.dot(waterCenter.clone().sub(cam.position)) < -4) return;
-          if (!surfaceTarget) {
+          if (!basin && gaze.dot(waterCenter.clone().sub(cam.position)) < -4) return;
+          if (basin) {
+            const scale = Math.min(.55, 1152 / Math.max(canvas.width, canvas.height));
+            const w = Math.max(1, Math.round(canvas.width*scale));
+            const h = Math.max(1, Math.round(canvas.height*scale));
+            if (!floodTarget) floodTarget = new T.WebGLRenderTarget(w,h);
+            floodTarget.setSize(w,h);
+            uniforms.flood.value = floodTarget.texture;
+          } else if (!surfaceTarget) {
             const size = Math.min(2048, renderer.capabilities.maxTextureSize);
             surfaceTarget = new T.WebGLRenderTarget(size, size, { depthBuffer: true });
             reflection.value = surfaceTarget.texture;
@@ -2361,17 +2397,23 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
           p[14] = clip.w;
           mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
           reflectTransform.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
-          if (!cropReflection(mirror)) return;
+          if (basin) uniforms.floodProjection.value.copy(reflectTransform);
+          else if (!cropReflection(mirror)) return;
+          mirror.layers.set(basin ? 2 : 0);
           const prior = renderer.getRenderTarget(),
             updates = renderer.shadowMap.autoUpdate;
           try {
             lake.visible = splash.visible = false;
             sky.position.copy(mirror.position);
             renderer.shadowMap.autoUpdate = false;
-            renderer.setRenderTarget(surfaceTarget);
+            uniforms.mirrorPass.value = basin;
+            renderer.setRenderTarget(basin ? floodTarget : surfaceTarget);
             renderer.render(scene, mirror);
-            reflectionStrength.value = Math.min(1, (25 - distance) * 0.2);
+            const fade = Math.min(1, (25 - distance) * .2);
+            if (basin) uniforms.wetMirror.value = fade;
+            else reflectionStrength.value = fade;
           } finally {
+            uniforms.mirrorPass.value = false;
             sky.position.copy(cam.position);
             lake.visible = splash.visible = true;
             renderer.setRenderTarget(prior);
@@ -2889,7 +2931,7 @@ void main(){
               const limit = height(sx, sz) + distance * (forward > 0.88 ? 0.183 : 0.32);
               rise = Math.min(rise, limit - foot);
             }
-            if (rise < 2) continue;
+            if (rise < 2 || Stormfront.basin(X, Z) > 0.15) continue;
             shadow(X, Z, w * 1.45);
             dummy.position.set(X, foot, Z);
             dummy.scale.set(w, rise, w * (0.51 + 0.66 * pickStone()));
@@ -3112,7 +3154,11 @@ void main(){
             [-1, 1.25, -6, 0x28bfff],
             [1, 2, -8, 0x63ffd5],
           ],
-          [],
+          [
+            [-12.2, 8.99, -14.9, 0x16dcff],
+            [-10, 2.04, -13.5, 0xff7547],
+            [10.7, 3.2, -10, 0xff178a],
+          ],
           [],
           [
             [-2.7, 2, -6, 0x39eefc],
@@ -3135,6 +3181,14 @@ void main(){
             [2.6, 2, -5, 0xff419f],
           ],
         ];
+        const divide = Stormfront.build({
+          T, scene, stop: stops[2], alloy, halo, uniforms, group, box, part, drum, black,
+        });
+        let transit;
+        // The flood pass sees only the sky, the city, the rocks and its lights.
+        // In particular it cannot sample its own color attachment via terrain.
+        for (const node of [sky, divide.root, strike, rockField, light, hemi, arcLight, ...localLights])
+          node.traverse(o => o.layers.enable(2));
         const nightFog = new T.Color(0x203054),
           dayFog = new T.Color(0xc9cbd5);
         let dark = false,
@@ -3173,7 +3227,7 @@ void main(){
         }
         $("#phase").onclick = setPhase;
         $("#garden").onclick = () => travel(8);
-        const stormFog = new T.Color(0x374059);
+        const stormFog = new T.Color(0x3f4369), stormKey = new T.Color(0x879bff);
         function illuminate(t, dt) {
           const k = night.value;
           scene.fog.color.copy(dayFog).lerp(nightFog, k);
@@ -3184,7 +3238,12 @@ void main(){
           scene.fog.color.lerp(stormFog, tempest.value);
           dust.material.color.setRGB(1 - k * 0.53, 0.87, 0.74 + k * 0.26);
           dust.material.opacity = 0.34 + k * 0.33;
-          for (const m of metals) m.envMapIntensity = 0.87 - k * 0.79;
+          for (const m of metals) m.envMapIntensity = (.87 - k * .68) * (1 - tempest.value * .73);
+          stoneMat.roughness = .93 - tempest.value * .69;
+          stoneMat.color.setRGB(1 - .74*tempest.value, 1 - .65*tempest.value, 1 - .43*tempest.value);
+          light.color.lerp(stormKey, tempest.value);
+          dust.visible = tempest.value < .3;
+          grassField.visible = tempest.value < .84;
           bladeMaterial.emissive.setRGB(0.002 * k, 0.032 * k, 0.038 * k);
           velvet.emissive.setRGB(0.018 * k, 0.06 * k, 0.069 * k);
           fixtures.forEach(
@@ -3226,7 +3285,8 @@ void main(){
                 z + sin(a) * dx + cos(a) * dz,
               );
               l.color.set(c);
-              power = (active === 8 ? 0.32 : 0.03) + k * 0.79;
+              power = active === 2 ? [4.8, 1.4, 2.8][j] * tempest.value
+                : (active === 8 ? .32 : .075) + k * .79;
               if (active === 1) power += prisms[j * 3].emissiveIntensity * 0.4;
               if (active === 5 && j === 0) power *= 0.8 + spin * 0.26;
             }
@@ -3345,11 +3405,12 @@ void main(){
             if (t >= nextStrike) thunderbolt(t, false);
           }
           const elapsedBolt = age(2);
-          const pulse =
-            Math.exp(-elapsedBolt * (gentle.matches ? 2.3 : 4.5)) * (gentle.matches ? 0.28 : 1);
+          const pulse = gentle.matches ? .22 * Math.exp(-elapsedBolt * 2.3)
+            : Math.min(1, Math.exp(-elapsedBolt * 6.4) +
+                .48 * Math.exp(-Math.pow((elapsedBolt - .133) * 34, 2)));
           discharge.value = pulse;
           strike.visible = pulse > 0.004;
-          lightning.opacity = Math.sqrt(pulse);
+          lightning.opacity = coreMaterial.opacity = Math.sqrt(pulse);
           arcLight.intensity = 145 * pulse;
           flash.value = Math.max(flash.value, pulse * 0.69);
           light.intensity = mix(2.85, 1.12, night.value) * (1 - 0.72 * tempest.value) + pulse * 3;
@@ -3684,6 +3745,7 @@ void main(){
           echo,
           noiseBuffer,
           landmark,
+          acoustics,
           windLayers = [],
           next = 0,
           note = 0,
@@ -3910,13 +3972,13 @@ void main(){
           });
           const motif = [2, 3, 1, 2, 3, 2];
           for (let j = 0; j < 6; j++) {
-            if (active === 2 || (active === 6 && relay.open) || ((note + j) % 4 === 1 && j > 1))
+            if ((active === 2 && (j === 1 || j === 4)) || (active === 6 && relay.open) || ((note + j) % 4 === 1 && j > 1))
               continue;
             const step = motif[(j + active + note) % 6];
             const hz = frequency(chord[step] + (j === 4 && dusk > 0.4 ? 24 : 12));
             pluck(
               hz,
-              0.044 - j * 0.003,
+              (active === 2 ? .025 : .044) - j * .003,
               now + period * [0.09, 0.24, 0.37, 0.51, 0.69, 0.81][j],
               3.8,
               0.021,
@@ -4060,6 +4122,7 @@ void main(){
             windLayers.push({ f, g, p });
           }
           buildAcoustics();
+          acoustics = makeAcoustics({ T, ac, cam, ambience, air, noiseBuffer, voice, burst });
         }
         function voice(
           bus,
@@ -4119,12 +4182,13 @@ void main(){
           lastMix = now;
           if (active !== lastSite) transitionAudio(now);
           soundField(t, now);
+          acoustics?.update(now,t,tempest.value,transit,discharge.value);
           positionLandmark();
           pan.pan.setTargetAtTime(0.8 * sin(stops[active][3] - yaw), now, 0.08);
           windLayers.forEach(({ f, g, p }, i) => {
             const a = i * 1.83 - yaw + sin(t * 0.12 + i) * 0.39;
             p.pan.setTargetAtTime(sin(a) * 0.88, now, 0.16);
-            const rock = active === 2 ? 1.8 : active === 8 ? 0.45 : 1;
+            const rock = active === 2 ? 1.11 : active === 8 ? 0.45 : 1;
             const freq =
               i === 3
                 ? active === 7
@@ -4204,29 +4268,6 @@ void main(){
           src.connect(filter).connect(amp).connect(stereo).connect(bus);
           src.start(start, Math.random() * (8 - duration));
           src.stop(start + duration + 0.02);
-        }
-        function thunder(side, delay, manual) {
-          if (!ac || !audioOn) return;
-          const bus = manual ? air : ambience,
-            scale = manual ? 1 : 0.73;
-          burst(bus, "lowpass", 2600, 145, 0.86, 0.44 * scale, side, delay, 0.008);
-          burst(bus, "lowpass", 650, 79, 2.6, 0.84 * scale, side, delay + 0.036, 0.055);
-          voice(bus, 96, 2.3, 0.123 * scale, side, delay + 0.04, 0.044, 30, "triangle");
-          for (let i = 0; i < 5; i++) {
-            const offset = delay + 0.15 + i * 0.44 + Math.random() * 0.22;
-            const dir = i % 2 ? 0.69 : -0.69;
-            burst(
-              bus,
-              "lowpass",
-              190 + Math.random() * 140,
-              46,
-              4.5,
-              (0.78 * scale) / (1 + 0.28 * i),
-              dir,
-              offset,
-              0.15 + Math.random() * 0.32,
-            );
-          }
         }
         function radio(cue, side = 0) {
           if (!ac || !audioOn) return;
@@ -4513,7 +4554,7 @@ void main(){
         const notes = [
           "A flock is circling beyond the ridge.",
           "Touch a crystal to hear the cluster resonate.",
-          "The sky is turning inward. Click the eye to call down lightning.",
+          "A train crosses the flooded divide. Touch the storm eye to summon lightning.",
           "A high view over the basin.",
           "Touch the arch to change its energy field.",
           "A damaged turbine still holds a little charge.",
@@ -4724,7 +4765,7 @@ void main(){
  void main(){
  vec3 c=max(texture2D(base,coord).rgb,vec3(0.));
  vec3 bloom=.28*blur(nearGlow,coord)+.38*blur(farGlow,coord)+.34*blur(wideGlow,coord);
- c+=bloom*(.12+.15*night+.068*tempest);
+ c+=bloom*(.12+.15*night+.21*tempest);
  vec2 uv=coord-.5;c*=1.06-.39*dot(uv,uv);
  float y=dot(c,vec3(.2126,.7152,.0722));
  c=mix(vec3(y),c,1.068);
@@ -4789,7 +4830,7 @@ void main(){
         }
         function renderWorld() {
           hdr.value = prepareFilm();
-          reflectSpring();
+          reflectWater();
           if (!hdr.value) {
             renderer.render(scene, cam);
             return;
@@ -4837,6 +4878,7 @@ void main(){
           );
           flash.value = Math.pow(Math.max(0, sin(t * 0.53)), 32) * 0.46;
           animateSites(t, dt);
+          transit = divide.update(dt, gentle.matches);
           steer(dt);
           if (flight) {
             let f = flight,
@@ -4925,12 +4967,13 @@ void main(){
             ray.morphTargetInfluences[1] = cos(t * 2.4 + i);
           });
           squall.visible = tempest.value > 0.015;
+          uniforms.sampleCount.value = canvas.width * canvas.height > 2600000 || touchDevice ? 14 : 22;
           dust.position.x = sin(t * 0.14) * 14;
           dust.position.y = sin(t * 0.36);
           mixWorld(t);
           roots.forEach(
             (root) =>
-              (root.visible = root.position.distanceTo(cam.position) < (root === garden ? 64 : 92)),
+              (root.visible = tempest.value < .72 && root.position.distanceTo(cam.position) < (root === garden ? 64 : 92)),
           );
           if (active === 7)
             bubbles.forEach((drop, i) => {
@@ -4948,6 +4991,21 @@ void main(){
           renderWorld();
           countFrame(now);
           requestAnimationFrame(frame);
+        }
+        // An optional fragment opens a specific viewpoint without changing the
+        // normal Amber Shelf start, navigation history or the route strip.
+        const requested = stops.findIndex(([name]) =>
+          "#" + name.toLowerCase().replaceAll(" ", "-") === location.hash.toLowerCase()
+        );
+        if (requested > 0) {
+          travel(requested);
+          flight = null;
+          const [, x, z, angle] = stops[active];
+          cam.position.set(x, height(x,z) + 2.2 + (active === 3 ? 16 : 0), z);
+          yaw = angle;
+          pitch = arrivalPitch(active);
+          tempest.value = active === 2 ? 1 : 0;
+          place();
         }
         startSound();
         frame(performance.now());
