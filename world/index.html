@@ -798,8 +798,10 @@
     ></script>
     <script src="./stormfront.js"></script>
     <script src="./acoustics.js"></script>
+    <script src="./landmarks.js"></script>
     <script>
       "use strict";
+      const standalone = document.currentScript?.hasAttribute("data-standalone");
       const $ = (s) => document.querySelector(s),
         canvas = $("canvas"),
         msg = $("#msg");
@@ -813,13 +815,16 @@
           scene = new T.Scene(),
           cam = new T.PerspectiveCamera(65, 1, 0.06, 1800);
         function resize() {
-          // Native display density, bounded only by this WebGL device's framebuffer limits.
+          // Bound mobile fill cost while keeping CSS coordinates and picking identical.
           const gl = renderer.getContext(),
             limits = gl.getParameter(gl.MAX_VIEWPORT_DIMS),
             edge = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
           renderer.setPixelRatio(
             Math.min(
               devicePixelRatio,
+              navigator.maxTouchPoints > 0
+                ? Math.sqrt(3750000 / Math.max(1, innerWidth * innerHeight))
+                : devicePixelRatio,
               Math.min(edge, limits[0]) / innerWidth,
               Math.min(edge, limits[1]) / innerHeight,
             ),
@@ -920,6 +925,8 @@
           flash = { value: 0 },
           uniforms = {
             ...Stormfront.volume(T),
+            skyline: { value: new T.Color(0xffb98a) },
+            mineralLight: { value: new T.Color(0x61e0ec) },
             flood: { value: null },
             wetMirror: { value: 0 },
             floodProjection: { value: new T.Matrix4() },
@@ -938,7 +945,8 @@
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float N(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);}
 float fb(vec2 p){return N(p)*.5+N(p*2.1)*.25+N(p*4.3)*.14+N(p*8.7)*.07+N(p*17.)*.04;}
-uniform float t,flash,night,tempest,discharge;uniform vec3 boltAxis; varying vec3 v;
+uniform float t,flash,night,tempest,discharge;
+uniform vec3 boltAxis,skyline,mineralLight; varying vec3 v;
 vec3 sun=normalize(vec3(.56,.245,-1.));
 `;
         const sky = new T.Mesh(
@@ -995,6 +1003,11 @@ void main(){
  deep+=vec3(.045,.61,.52)*curtain*(.24+.56*fb(vec2(az*150.+t*.29,h*2.)))*smoothstep(-.5,.6,d.z);
  deep+=vec3(.08,.17,.34)*pow(s,60.)+vec3(.33,.56,.79)*pow(s,1600.);
  deep+=vec3(.88,.97,1.)*smoothstep(.99981,.99987,s);
+ // Narrow ionised layers fade into the upper atmosphere. Follow the local
+ // skyline colour through a flight instead of switching skyboxes at arrival.
+ float glowBand=exp(-9.*abs(d.y-.21-.065*gas));
+ deep+=mineralLight*glowBand*(.045+.24*curtain)*(.41+.86*haze);
+ day=mix(day,skyline*.48+day*.72,.61*exp(-h*4.9));
  // A faint meteor crosses a different part of the sky each cycle.
  float cycle=floor(t/32.);
  float moment=mod(t,32.)-9.;
@@ -1098,6 +1111,7 @@ void main(){
           const fallback = new T.DataTexture(buffer, 1, 1);
           fallback.needsUpdate = true;
           const slot = { value: fallback };
+          if (standalone) return slot;
           loader.load(
             url,
             (tex) => {
@@ -1165,16 +1179,33 @@ void main(){
  vec3 shale=mix(vec3(.181,.155,.186),vec3(.66,.455,.37),strata);
  vec3 base=mix(sand,shale,rock);
  base*=clamp(.38+grain*vec3(1.05,1.28,1.48),.44,1.48);
- vec3 bn=normalize(normal+vec3(bumps.x*.63+.065*ripples,0.,-bumps.y*.63)*detail);
+ // Dry chips and granular highlights remain active without network maps.
+ vec2 fracture=v.xz*7.1+g;
+ float coarse=N(fracture);
+ vec2 slope=vec2(N(fracture+vec2(.28,0.)),N(fracture+vec2(0.,.28)))-coarse;
+ vec3 bn=normalize(normal+vec3(bumps.x*.63+.065*ripples+slope.x*.52,0.,
+   -bumps.y*.63+slope.y*.52)*detail);
  float diffuse=max(0.,dot(bn,sun));
  float sh=mix(getShadowMask(),1.,smoothstep(19.,29.,dist));
  float ao=texture2D(shade,.5+v.xz/204.8).r*mix(1.,clamp(.56+arm.r,.62,1.08),detail);
  float cloudShade=smoothstep(.34,.68,fb(v.xz*.024+vec2(.016*t,0.)));
- vec3 ambient=mix(vec3(.44,.49,.59),vec3(.108,.166,.305),night);
+ // Deposit salt crystals in recesses and on leeward faces. The breakup
+ // is independent of the optional high-resolution terrain maps.
+ vec2 micro=v.xz*13.8+v.y*2.6;
+ float flakes=N(micro*.83)+.35*N(micro*3.);
+ float cracks=abs(fb(v.xz*.49+g*1.7)-.506);
+ float seam=1.-smoothstep(.003,.011+min(.05,fwidth(cracks)),cracks);
+ float deposit=seam*smoothstep(.35,.8,saline+.24*flakes);
+ base*=1.+detail*.18*(flakes-.66);
+ vec3 ambient=mix(vec3(.399,.449,.56),vec3(.08,.133,.256),night);
+ ambient+=mineralLight*(.047+.065*night);
  vec3 direct=mix(vec3(1.18,1.09,.98),vec3(.28,.51,.86),night);
  vec3 col=base*(ambient*(.63+.37*normal.y)*mix(.38,1.,ao)+
    sh*(1.-.36*cloudShade)*direct*sqrt(diffuse));
  col+=mix(.11,.018,arm.g)*detail*pow(max(0.,dot(reflect(view,bn),sun)),mix(60.,9.,arm.g))*sh;
+ float wetGlint=pow(max(0.,dot(reflect(view,bn),sun)),126.);
+ col+=mineralLight*deposit*detail*(.073+.51*night+.47*wetGlint);
+ col+=vec3(.49,.55,.65)*smoothstep(1.04,1.31,flakes)*sh*wetGlint*detail;
  float storm=smoothstep(.04,.91,view.x*.85+view.z*.58);
  vec3 haze=mix(mix(vec3(.868,.786,.725),vec3(.63,.69,.731),twilight),vec3(.54,.54,.56),storm);
  haze=mix(haze,vec3(.107,.169,.271)+storm*vec3(-.03,-.04,-.105),night)+flash*.125*storm;
@@ -1248,7 +1279,8 @@ void main(){
         const light = new T.DirectionalLight(0xffd39b, 3.15),
           sunDir = new T.Vector3(0.56, 0.245, -1).normalize();
         light.castShadow = true;
-        const shadowSize = Math.min(4096, renderer.capabilities.maxTextureSize);
+        const shadowSize = Math.min(navigator.maxTouchPoints > 0 ? 2048 : 4096,
+          renderer.capabilities.maxTextureSize);
         light.shadow.mapSize.set(shadowSize, shadowSize);
         Object.assign(light.shadow.camera, {
           left: -31,
@@ -1622,7 +1654,7 @@ void main(){
           return new T.MeshStandardMaterial({
             color,
             metalness,
-            roughness: 0.56,
+            roughness: 0.42,
             map: wear,
             roughnessMap: granite,
             bumpMap: granite,
@@ -1635,8 +1667,8 @@ void main(){
           bone = alloy(0xddd1b1),
           rust = alloy(0x9e4730),
           black = alloy(0x202a31, 0.17),
-          ice = new T.MeshBasicMaterial({ color: 0x8effe6 }),
-          hot = new T.MeshBasicMaterial({ color: 0xffb74a });
+          ice = new T.MeshBasicMaterial({ color: new T.Color(0x73ebff).multiplyScalar(1.8) }),
+          hot = new T.MeshBasicMaterial({ color: new T.Color(0xff8041).multiplyScalar(1.73) });
         function group(parent, x, y, z) {
           const g = new T.Group();
           g.position.set(x, y, z);
@@ -2130,7 +2162,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
             bumpMap: granite,
             bumpScale: 0.003,
             flatShading: true,
-            emissive: 0x46fff2,
+            emissive: i % 4 === 0 ? 0xff5bcc : 0x46fff2,
             emissiveIntensity: 0,
           });
           const radius = 0.27 + 0.16 * n(i, 0);
@@ -2453,7 +2485,10 @@ void main(){
  if(hdrPass)reflected=pow(max(reflected,vec3(0.)),vec3(.455));
 float highlight=pow(max(0.,dot(reflect(-eye,n),normalize(vec3(.56,.245,-1.)))),250.);
  vec3 tint=mix(vec3(.13,.18,.27),vec3(.035,.055,.115),night);
+ float filigree=sin(13.*q.x+4.*sin(q.y*7.+t)+.71*t)+cos(q.y*16.+sin(q.x*9.+t));
+ float caustic=pow(max(0.,1.-abs(filigree)*.58),8.);
  vec3 glow=vec3(.37,.85,.94)*envelope*(.48+.52*cos(wave*21.));
+ glow+=mix(vec3(.57,.146,1.),vec3(.06,1.,.84),.5+.5*cos(q.y*1.6))*caustic*.49;
  float weight=clamp((.34+fresnel*.83)*reflectionStrength,0.,.94);
  vec3 color=mix(tint,reflected,weight)+glow+highlight*.84;
  gl_FragColor=vec4(color,.45+min(.4,weight*.42)+.12*envelope);
@@ -2528,6 +2563,8 @@ float highlight=pow(max(0.,dot(reflect(-eye,n),normalize(vec3(.56,.245,-1.)))),2
   float pulse=.81+.19*sin(t*2.2-u*4.+coord.z);
   vec3 dye=mix(signal,vec3(.61,1.,.94),clamp(response*.66,0.,1.));
   vec3 membrane=mix(vec3(.035,.121,.14),dye,.34+u*.27)*light*(1.-night*.42);
+  float rim=pow(clamp(1.-abs(normalize(norm).y),0.,1.),2.);
+  membrane+=mix(dye,vec3(1.,.28,.73),.4)*rim*(.19+response*.31);
   float filaments=pow(.5+.5*cos(73.*s-15.*u+3.*sin(u*10.+coord.z)),13.);
  membrane+=dye*filaments*(.09+.15*response)*(.3+u);
  vec3 col=membrane+dye*(.22+night*.78+response*1.1)*pulse*(.2+.67*edge+.39*vein+.84*core);
@@ -2899,6 +2936,8 @@ void main(){
  float storm=smoothstep(.04,.91,view.x*.85+view.z*.58);
  vec3 fog=mix(mix(vec3(.868,.786,.725),vec3(.63,.69,.731),twilight),vec3(.54,.54,.56),storm);
  fog=mix(fog,vec3(.107,.169,.271)+storm*vec3(-.03,-.04,-.105),night);
+ float fissure=1.-smoothstep(.011,.074,abs(fract(strata*1.91+g*.28)-.46));
+ col+=mineralLight*fissure*smoothstep(.51,.79,fault)*(.11+.77*night);
  float mist=exp(-d*(.0065+.005*storm)*(1.29-.49*smoothstep(5.,32.,v.y)));
  col=mix(fog,col,mist);
  col=mix(col,col*vec3(.28,.37,.5)+.07*g+discharge*(.24+.65*key)*vec3(.4,.53,.84),tempest);
@@ -3189,6 +3228,10 @@ void main(){
         // In particular it cannot sample its own color attachment via terrain.
         for (const node of [sky, divide.root, strike, rockField, light, hemi, arcLight, ...localLights])
           node.traverse(o => o.layers.enable(2));
+        const animateLandmarks = buildLandmarks({
+          T, scene, stops, height, group, part, box, unit, black, brass, basalt,
+          arch, rotor, dish, crystals, garden, spring, clock, night, touch, touchTime, noiseTable,
+        });
         const nightFog = new T.Color(0x203054),
           dayFog = new T.Color(0xc9cbd5);
         let dark = false,
@@ -3227,9 +3270,18 @@ void main(){
         }
         $("#phase").onclick = setPhase;
         $("#garden").onclick = () => travel(8);
+        // Sky scatter and phosphorescent mineral colours at each landing.
+        const palettes = [
+          [0xffab62,0x62edff], [0xb8d8ff,0x66ffe7], [0x8794e5,0xff449c],
+          [0xeaa4ef,0x58ccff], [0xb59bff,0xdc73ff], [0xff8252,0xff6941],
+          [0x96aaff,0x53eeff], [0xb58aff,0xbf66ff], [0x99d2e3,0x54ffbc],
+        ].map(pair => pair.map(c => new T.Color(c)));
         const stormFog = new T.Color(0x3f4369), stormKey = new T.Color(0x879bff);
         function illuminate(t, dt) {
           const k = night.value;
+          const change = 1 - Math.exp(-dt * 1.75);
+          uniforms.skyline.value.lerp(palettes[active][0], change);
+          uniforms.mineralLight.value.lerp(palettes[active][1], change);
           scene.fog.color.copy(dayFog).lerp(nightFog, k);
           light.color.setRGB(1 - 0.62 * k, 0.93 - 0.34 * k, 0.81 + 0.19 * k);
           hemi.color.setRGB(0.83 - 0.66 * k, 0.92 - 0.65 * k, 1 - 0.45 * k);
@@ -3241,7 +3293,8 @@ void main(){
           for (const m of metals) m.envMapIntensity = (.87 - k * .68) * (1 - tempest.value * .73);
           stoneMat.roughness = .93 - tempest.value * .69;
           stoneMat.color.setRGB(1 - .74*tempest.value, 1 - .65*tempest.value, 1 - .43*tempest.value);
-          light.color.lerp(stormKey, tempest.value);
+          light.color.lerp(uniforms.skyline.value, .19 * (1 - k)).lerp(stormKey, tempest.value);
+          hemi.color.lerp(uniforms.mineralLight.value, .13 + .09 * k);
           dust.visible = tempest.value < .3;
           grassField.visible = tempest.value < .84;
           bladeMaterial.emissive.setRGB(0.002 * k, 0.032 * k, 0.038 * k);
@@ -3365,6 +3418,7 @@ void main(){
               sound(58, 179, 3, 0.075);
               break;
             case 6:
+              impact(6);
               openRelay();
               return;
             case 8: {
@@ -3382,6 +3436,7 @@ void main(){
               break;
             }
           }
+          positionLandmark();
           impact(active);
           place();
         }
@@ -3397,7 +3452,7 @@ void main(){
           }
           prisms.forEach(
             (mat, i) =>
-              (mat.emissiveIntensity = 1.85 * Math.exp(-Math.pow((age(1) - i * 0.12 - 0.16) * 3.5, 2))),
+              (mat.emissiveIntensity = .035 + .18 * night.value + 1.85 * Math.exp(-Math.pow((age(1) - i * 0.12 - 0.16) * 3.5, 2))),
           );
           tempest.value = mix(tempest.value, active === 2 ? 1 : 0, 1 - Math.exp(-dt * 2.1));
           if (active === 2 && !flight && !document.hidden) {
@@ -3756,7 +3811,26 @@ void main(){
           if (!landmark) return;
           const [, x, z, a] = stops[active];
           localSource.set(x + 7 * sin(a), height(x, z) + 2, z - 7 * cos(a));
-          if (active === 8) localSource.copy(garden.position).add(beam.value);
+          // Keep impacts on the object or contact point as the listener turns.
+          if (active === 0) localSource.copy(flock[1].position);
+          if (active === 1) {
+            localSource.copy(crystals.position);
+            localSource.y += 1.35;
+          }
+          if (active === 3) {
+            localSource.set(-.36, .33, -.93).multiplyScalar(5).add(cam.position);
+          }
+          if (active === 4) arch.getWorldPosition(localSource);
+          if (active === 5) rotor.getWorldPosition(localSource);
+          if (active === 6) beacon.getWorldPosition(localSource);
+          if (active === 7) {
+            const q = splash.material.uniforms.origin.value;
+            localSource.set(q.x,.14,-q.y).add(spring.position);
+          }
+          if (active === 8) {
+            const point = clock.value - touchTime.value < 1.3 ? touch.value : beam.value;
+            localSource.copy(garden.position).add(point);
+          }
           localSource.sub(cam.position).applyQuaternion(headRotation.copy(cam.quaternion).invert());
           if (landmark.positionX) {
             const time = ac.currentTime;
@@ -3826,7 +3900,9 @@ void main(){
           earlySpace.connect(master);
           // Persistent, distance-attenuated sources. The camera rotates around them.
           for (const [site, hz, band, level] of [
+            [0, 720, 5, .029],
             [1, 1310, 20, 0.035],
+            [3, 315, 3, .051],
             [4, 90, 2, 0.21],
             [5, 195, 4, 0.14],
             [6, 825, 9, 0.033],
@@ -3866,9 +3942,15 @@ void main(){
           headInv.copy(cam.quaternion).invert();
           for (const o of spots) {
             const { site, gain, resonance, level, ear, hz } = o;
+            if (site === 0) o.point.copy(flock[1].position);
+            if (site === 3) o.point.set(stops[3][1], height(stops[3][1], stops[3][2]) + 16.8, stops[3][2] - 3);
+            if (site === 4) arch.getWorldPosition(o.point);
+            if (site === 5) rotor.getWorldPosition(o.point);
+            if (site === 6) beacon.getWorldPosition(o.point);
+            if (site === 8) o.point.copy(garden.position).add(beam.value);
             earPos.copy(o.point).sub(cam.position);
             const d = earPos.length();
-            const visit = Math.max(0, 1 - d / 33);
+            const visit = Math.max(0, 1 - d / 33) * (1 - tempest.value);
             const response =
               site === 4
                 ? field
@@ -4012,6 +4094,17 @@ void main(){
         function impact(site) {
           if (!ac || ac.state !== "running" || !audioOn) return;
           const bus = landmark || air;
+          // Short inharmonic modes give each interaction a distinct body.
+          const modes = [
+            [488, 1.51, 2.34, 1.62], [661, 2.03, 3.91, 3.32], null,
+            [222, 1.52, 4.02, .61], [81, 2.41, 5.17, 3.82], [125, 1.64, 2.77, .94],
+            [739, 1.5, 2.01, .65], [348, 1.79, 3.18, .68], [522, 1.49, 2.99, 2.63],
+          ][site];
+          if (modes) {
+            const [hz, a, b, hold] = modes;
+            [1, a, b].forEach((ratio, i) => voice(bus, hz*ratio, hold/(1+.31*i),
+              .033/(1+i), 0, i*.021, .012, hz*ratio*(site===7?1.26:1.003)));
+          }
           if (site === 5) {
             for (let j = 0; j < 9; j++) {
               const delay = 0.68 * Math.log(1 + j * 0.77);
@@ -4174,6 +4267,7 @@ void main(){
           src.start(s, Math.random() * 3);
           src.stop(s + length);
         }
+        const windProfile = [.91, .68, 1.11, 1.34, .53, .88, 1.02, .49, .45];
         function mixWorld(t) {
           if (ac?.state !== "running") return;
           const now = ac.currentTime,
@@ -4188,7 +4282,7 @@ void main(){
           windLayers.forEach(({ f, g, p }, i) => {
             const a = i * 1.83 - yaw + sin(t * 0.12 + i) * 0.39;
             p.pan.setTargetAtTime(sin(a) * 0.88, now, 0.16);
-            const rock = active === 2 ? 1.11 : active === 8 ? 0.45 : 1;
+            const rock = windProfile[active];
             const freq =
               i === 3
                 ? active === 7
@@ -4212,9 +4306,13 @@ void main(){
               voice(ambience, 56, 5.1, 0.041, -side, 0.28, 1.33, 44);
               burst(ambience, "bandpass", 1820, 530, 5.5, 0.095, -side, 0, 1.55);
             } else if (active === 8) {
-              const f = active === 8 ? 659 : active === 7 ? 392 : 851;
+              const f = 659;
               voice(ambience, f, 1.05, 0.036, side, 0, 0.09, f * 1.45);
               voice(ambience, f * 1.38, 0.83, 0.022, side * 0.78, 0.32, 0.082, f * 0.95);
+            } else if (active === 1 || active === 3 || active === 4) {
+              const hz = active === 1 ? 660 : active === 3 ? 218 : field ? 97 : 65;
+              voice(ambience, hz, 3.18, .022, side, 0, .83, hz * 1.006);
+              voice(ambience, hz*1.5, 2.47, .012, -side, .48, .73, hz*1.493);
             } else if (active === 6 || active === 5)
               voice(ambience, active === 5 ? 83 : 147, 4.3, 0.047, side, 0, 0.54);
             nextLife = now + 2.75 + Math.random() * 3.4;
@@ -4920,6 +5018,7 @@ void main(){
           cam.updateProjectionMatrix();
           sky.position.copy(cam.position);
           for (const { chunk, ids } of grassCells) {
+            if (!grassField.visible) break;
             for (let local = 0; local < ids.length; local++) {
               const i = ids[local],
                 [x, y, z, r] = flora[i];
@@ -4963,6 +5062,7 @@ void main(){
               0.17 * sin(a * 2),
               "YXZ",
             );
+            ray.visible = tempest.value < .73;
             ray.morphTargetInfluences[0] = sin(t * 2.4 + i);
             ray.morphTargetInfluences[1] = cos(t * 2.4 + i);
           });
@@ -4988,14 +5088,20 @@ void main(){
           orbit(t);
           showLink(t);
           pollinate(t);
+          animateLandmarks({
+            t, dt, active, cam, scope, spin, field, callStrength,
+            age: i => Math.max(0, t - activeSince[i]),
+            origin: splash.material.uniforms.origin.value, link: t - signalTime, soft: gentle.matches,
+          });
           renderWorld();
           countFrame(now);
           requestAnimationFrame(frame);
         }
         // An optional fragment opens a specific viewpoint without changing the
         // normal Amber Shelf start, navigation history or the route strip.
+        const fragment = location.hash.toLowerCase() || (standalone ? "#stormfront" : "");
         const requested = stops.findIndex(([name]) =>
-          "#" + name.toLowerCase().replaceAll(" ", "-") === location.hash.toLowerCase()
+          "#" + name.toLowerCase().replaceAll(" ", "-") === fragment
         );
         if (requested > 0) {
           travel(requested);
