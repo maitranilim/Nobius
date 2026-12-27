@@ -3,237 +3,145 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Nobius · The mineral sea</title>
+    <title>Nobius · The Mineral Sea</title>
+    <meta name="description" content="Explore nine interactive landscapes, ride the storm and reconnect the signal across the Mineral Sea." />
     <style>
-      * {
-        box-sizing: border-box;
+      :root {
+        color-scheme: dark;
+        --ice: #94f5f1;
+        --line: #c6e4ff26;
+        --x: max(clamp(16px, 3vw, 54px), env(safe-area-inset-right));
+        --y: max(clamp(15px, 4vh, 44px), env(safe-area-inset-bottom));
       }
+      * { box-sizing: border-box }
+      [hidden] { display: none !important }
       body {
-        margin: 0;
-        background: #112431;
-        color: #fff9e9;
-        font: 14px system-ui;
-        overflow: hidden;
+        margin: 0; overflow: hidden; user-select: none;
+        color: #f3f8ff; background: #07101c;
+        font: 14px/1.4 "Inter", "Segoe UI", system-ui, sans-serif;
       }
-      canvas {
-        position: fixed;
-        inset: 0;
-        touch-action: none;
-        cursor: grab;
-      }
-      canvas:active {
-        cursor: grabbing;
-      }
+      canvas, #ui { position: fixed; inset: 0 }
+      canvas { touch-action: none; cursor: grab; -webkit-touch-callout: none }
       #ui {
-        position: fixed;
-        inset: 0;
         pointer-events: none;
-        background: linear-gradient(#08142166, transparent 20%, transparent 62%, #08121dec);
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 4vh 4vw;
+        background: linear-gradient(0deg,#01071487,transparent 23%), radial-gradient(ellipse 25% 19% at 0 0,#03091988,transparent);
       }
-      header,
-      footer,
-      nav,
-      button,
-      label {
-        display: flex;
-        align-items: center;
-        gap: 12px;
+      .scope #ui { box-shadow: inset 0 0 25vmin 10vmin #000e }
+      button, input { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation }
+      button {
+        background: #accffe0a; border: 1px solid var(--line); border-radius: 11px;
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        padding: 9px 12px; font-size: 12px; font-weight: 550;
+        transition: background .15s ease, color .15s ease, transform .15s ease;
       }
-      header,
-      footer {
-        justify-content: space-between;
+      button:hover, button[aria-expanded=true], #gyro[aria-pressed=true], #phase[aria-pressed=true] { background: #89eeff22; color: var(--ice) }
+      :focus-visible { outline: 2px solid var(--ice); outline-offset: 2px }
+      button svg {
+        width: 19px; height: 19px; fill: none; stroke: currentColor;
+        stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.65;
       }
-      footer {
-        align-items: end;
+      .glass {
+        pointer-events: auto; position: fixed; right: var(--x); bottom: var(--y);
+        background: linear-gradient(125deg,#182c3fe8,#090f1cec 75%);
+        border: 1px solid #c9edff40; box-shadow: inset 0 1px #c9f8ff13,0 12px 42px #02051370;
+        backdrop-filter: blur(22px) saturate(1.25); -webkit-backdrop-filter: blur(22px) saturate(1.25);
       }
-      strong,
-      small {
-        font: 600 12px system-ui;
-        letter-spacing: 0.38em;
-        text-transform: uppercase;
+      .brand, footer { position: absolute; left: max(var(--x),env(safe-area-inset-left)); text-shadow: 0 2px 10px #000 }
+      .brand { display:flex; align-items:center; gap:10px; top:var(--y); font-size:13px; letter-spacing:.35em; font-weight:720 }
+      footer { bottom:var(--y) }
+      h1, h2, p, dl { margin:0 }
+      h1 { font-size:clamp(27px,3.1vw,56px); font-weight:520; letter-spacing:-.048em; line-height:1.14 }
+      .index, small, #location {
+        text-transform:uppercase; color:var(--ice); letter-spacing:.16em;
+        font:600 10px/1.4 ui-monospace,"SFMono-Regular",Consolas,monospace;
       }
-      strong {
-        font-size: 16px;
-        display: flex;
-        gap: 15px;
-        align-items: center;
+      .index { display:flex; align-items:center; gap:9px; color:#e5edffd4; margin-bottom:6px }
+      .index span { color:var(--ice) }
+      .index i { width:36px; height:1px; background:linear-gradient(90deg,var(--ice),#b6ccf356) }
+      #hint { color:#e3edff; font-size:12px; margin-top:6px; text-shadow:0 2px 3px #000,0 0 10px #010b1d }
+      .dock { display:flex; gap:2px; align-items:center; padding:5px; border-radius:20px }
+      .dock button { border:0; background-color:transparent; padding:0; width:43px; height:43px; border-radius:14px }
+      .dock button:hover { background-color:#d9faff19 }
+      #keys svg { width:22px; height:22px }
+      #menu, #action { background:var(--ice); color:#05232d; font-weight:660 }
+      #menu { margin-left:4px; width:auto; padding:0 17px; font-size:13px }
+      #menu:hover, #action:hover { background:#cefffa }
+      #menu[aria-expanded=false] .close, #menu[aria-expanded=true] .open { display:none }
+      #drawer,#shortcuts {
+        bottom:calc(var(--y) + 67px); width:min(382px,100vw - 2 * var(--x));
+        max-height:calc(100dvh - var(--y) - 81px); overflow:auto;
+        overscroll-behavior:contain; border-radius:23px; padding:19px; scrollbar-width:thin;
+        transform-origin:95% 100%; animation:unfold .19s ease-out;
       }
-      i {
-        width: 27px;
-        height: 27px;
-        border: 2px solid;
-        border-radius: 100%;
-        position: relative;
-        transform: rotate(-28deg);
+      @keyframes unfold { from { opacity:0; transform:translateY(7px) scale(.976) } }
+      .bar, .route, #tools, aside label { display:flex; justify-content:space-between; align-items:center; gap:7px }
+      h2 { font-size:23px; font-weight:550; letter-spacing:-.032em }
+      #journal { border:1px solid #a0e8ff32; color:#ccdadf; font-size:11px; padding:6px 10px; border-radius:20px; font-variant-numeric:tabular-nums }
+      #atlas {
+        position:relative; height:clamp(182px,30vh,244px); margin:13px 0; touch-action:none;
+        border:1px solid #b5d8ff26; border-radius:15px; overflow:hidden;
+        background: radial-gradient(ellipse at 80% 25%,#471e4844,transparent 68%),
+          radial-gradient(ellipse at 10% 88%,#14596b5e,transparent 75%),
+          radial-gradient(#99daf523 .8px,transparent 1px) 0 0/13px 13px,#050e1ae3;
       }
-      i:before {
-        content: "";
-        position: absolute;
-        inset: 7px -10px;
-        border: 1px solid;
-        border-radius: 100%;
-      }
-      small {
-        font-size: 10px;
-        color: #ffdbae;
-      }
-      h1 {
-        font: normal clamp(38px, 5vw, 82px) / 1 Georgia;
-        margin: 0.22em 0;
-      }
-      button,
-      aside {
-        pointer-events: auto;
-        background: #0b1c28aa;
-        border: 1px solid #fff5;
-        color: inherit;
-        border-radius: 28px;
-        padding: 12px 18px;
-        backdrop-filter: blur(14px);
-        font: inherit;
-        cursor: pointer;
-      }
-      button:hover,
-      button[aria-pressed="true"] {
-        background: #fff2d9;
-        color: #152534;
-      }
-      button:focus-visible {
-        outline: 3px solid #ffc17c;
-      }
-      aside {
-        position: absolute;
-        right: 4vw;
-        top: calc(4vh + 58px);
-        border-radius: 18px;
-        padding: 20px;
-        cursor: auto;
-        background: #0c1d2bec;
-      }
-      label {
-        justify-content: space-between;
-        margin: 13px 0;
-      }
-      input {
-        accent-color: #ffd297;
-      }
-      #msg {
-        position: fixed;
-        inset: 45% 10% auto;
-        text-align: center;
-      }
-      p {
-        margin: 0;
-        color: #eee;
-        font-size: 13px;
-      }
-      nav {
-        flex-wrap: wrap;
-        gap: 7px;
-      }
-      #show {
-        position: fixed;
-        right: 14px;
-        top: 14px;
-        opacity: 0.35;
-      }
-      #show:hover {
-        opacity: 1;
-      }
-      [hidden] {
-        display: none !important;
-      }
-      @media (max-width: 850px) {
-        footer {
-          align-items: start;
-          flex-direction: column;
-          gap: 20px;
-        }
-        button {
-          padding: 10px 12px;
-          font-size: 12px;
-        }
-        strong {
-          font-size: 12px;
-          letter-spacing: 0.24em;
-        }
-        i {
-          width: 24px;
-          height: 24px;
-        }
-        nav {
-          gap: 5px;
-        }
-      }
-    </style>
-  </head>
-  <body>
-    <style>
-      footer {
-        display: grid;
-        grid-template-columns: 1fr;
-        width: 100%;
-        gap: 18px;
-      }
-      #places {
-        flex-wrap: nowrap;
-        overflow: auto;
-        scrollbar-width: none;
-        white-space: nowrap;
-        max-width: 100%;
-        min-width: 0;
-        padding: 4px 0;
-        mask-image: linear-gradient(90deg, black 99%, transparent);
-      }
+      #atlas svg,#places { position:absolute; inset:0; width:100%; height:100%; fill:none }
+      #contours { stroke:#91d2ec29; stroke-width:.8 }
+      #course { stroke:var(--ice); stroke-width:1.35; stroke-dasharray:3 4 }
       #places button {
-        flex: none;
-        padding: 10px 16px;
-        font-size: 13px;
+        position:absolute; transform:translate(-50%,-50%); flex-direction:column;
+        width:24%; white-space:nowrap; font-size:clamp(10px,2.85vw,11px);
+        height:43px; padding:0; border:0; gap:4px; background:transparent; touch-action:none;
+        text-shadow:0 1px 3px #000;
       }
-      #places button:nth-child(5) {
-        margin-left: 14px;
+      #places button:before {
+        content:""; width:6px; height:6px; border-radius:50%; background:#0a1424;
+        border:1.5px solid #bcdaea; box-shadow:0 0 0 3px #bbe5ff16;
       }
-      #places button:nth-child(n + 5):before {
-        content: "◇";
-        color: #ffc886;
-        font-size: 15px;
+      #places button.found:before { background:var(--ice); border-color:var(--ice) }
+      #places button[aria-current=true], #places button.picked { color:var(--ice) }
+      #places button[aria-current=true]:before { background:#ff639d; border-color:#ffc7dc; box-shadow:0 0 0 4px #ff5b9e40,0 0 16px #ff218f }
+      #places button.picked:before { background:var(--ice); box-shadow:0 0 0 5px #51ede23b,0 0 18px #3adeee }
+      #preview { font-weight:570; font-size:16px }
+      #location { font-size:10px }
+      #detail, #shortcuts p { font-size:12px; color:#b6c6da; line-height:1.48; margin:5px 0 13px }
+      #action { width:100%; font-size:13px; padding:10px }
+      #tools { flex-wrap:wrap; margin-top:10px }
+      #tools button { flex:auto; padding:8px 7px }
+      #tools button svg { width:16px; height:16px }
+      aside { margin-top:12px; border-top:1px solid var(--line); padding-top:8px }
+      aside label { font-size:12px; margin:6px 0 }
+      aside input { accent-color:var(--ice); width:54% }
+      aside button { width:100%; margin-top:4px }
+      dl { display:grid; grid-template-columns:1fr auto; font-size:13px; align-items:center; gap:9px }
+      dd { margin:0; justify-self:end; padding:3px 8px; background:#bed8f112; border:1px solid var(--line); border-radius:6px; color:var(--ice); font:12px monospace }
+      #msg, #motionMessage {
+        position:fixed; left:50%; top:15%; transform:translateX(-50%); padding:10px 18px;
+        background:#071220e6; border-radius:12px; pointer-events:none; text-align:center; z-index:2;
       }
-      #places button[aria-pressed="true"]:before {
-        color: #67462a;
+      #msg { top:47% }
+      #ui.tracing #drawer { animation:none; left:50%; top:50%; bottom:auto; transform:translate(-50%,-50%); pointer-events:none }
+      .tracing #tools,.tracing #action,.tracing aside,.tracing #detail { display:none }
+      .tracing #atlas { height:clamp(158px,46vh,320px) }
+      @media (max-width:620px) {
+        .dock button { width:40px; height:42px }
+        #menu { padding:0 13px }
+        footer { bottom:calc(var(--y) + 68px) }
+        #ui.expanded footer { visibility:hidden }
+        #drawer,#shortcuts { padding:15px }
+        #hint { font-size:11px }
       }
-      #places,
-      #places button {
-        touch-action: pan-y;
-        user-select: none;
+      @media (max-height:540px) {
+        #drawer,#shortcuts { padding:13px }
+        .bar h2 { font-size:18px }
+        .bar small { display:none }
+        #atlas { margin:8px 0; height:166px }
+        #detail { margin:4px 0 8px }
+        #tools { margin-top:7px }
+        #ui.tracing #drawer { max-height:96dvh }
+        .tracing #atlas { height:55vh }
       }
-      #places {
-        pointer-events: auto;
-        cursor: grab;
-      }
-      #ui {
-        padding: 3.5vh 3.6vw;
-        grid-template-columns: minmax(0, 1fr);
-      }
-      footer > div {
-        min-width: 0;
-      }
-      h1 {
-        font-size: clamp(34px, 4.3vw, 70px);
-      }
-      #action {
-        margin-top: 12px;
-        background: #ffe0a6;
-        color: #29200f;
-        border: 0;
-      }
-      #detail {
-        max-width: 390px;
-        line-height: 1.5;
-        text-shadow: 0 1px 4px #000;
+      @media (prefers-reduced-motion: reduce) {
+        *, *:before { animation:none !important; transition:none !important }
       }
       dialog {
         color: #e7f3f0;
@@ -313,402 +221,10 @@
         margin-top: 6px;
         white-space: nowrap;
       }
-      #hint {
-        position: fixed;
-        top: 12%;
-        left: 50%;
-        transform: translateX(-50%);
-        white-space: nowrap;
-        font-size: 12px;
-        color: #fff;
-        text-shadow: 0 1px 5px black;
-        pointer-events: none;
-      }
-      @media (max-width: 850px) {
-        #hint {
-          top: 14%;
-          font-size: 11px;
-        }
-        footer {
-          gap: 6px;
-        }
-        #detail {
-          max-width: 85vw;
-          font-size: 12px;
-        }
-        #places {
-          max-width: 92vw;
-        }
-        #places button {
-          padding: 9px 12px;
-        }
-      }
-      @media (min-width: 850px) and (max-width: 1150px) {
-        #places button {
-          padding: 10px 9px;
-          font-size: 12px;
-          gap: 5px;
-        }
-        #places button:nth-child(5) {
-          margin-left: 2px;
-        }
-      }
-      #hint {
-        animation: fade 1s 9s forwards;
-      }
-      @keyframes fade {
-        to {
-          opacity: 0;
-        }
-      }
-      #detail {
-        color: #fff8ed;
-      }
-      #action {
-        padding: 11px 18px;
-        font-weight: 600;
-        font-size: 13px;
-        box-shadow: 0 3px 22px #17110d3d;
-      }
-      #action:hover {
-        background: #fff4d9;
-        transform: translateY(-1px);
-      }
-      #action:active {
-        transform: translateY(1px);
-      }
-      #places button {
-        background: #0a151dbd;
-      }
-      #places button:is(:hover, [aria-pressed="true"]) {
-        background: #ffefd0;
-      }
-      #places button:hover:before {
-        color: #67462a;
-      }
-      #ui {
-        background: linear-gradient(#07162366, transparent 19%, transparent 56%, #07131cea);
-      }
-      .scope #ui {
-        background: radial-gradient(circle at center, transparent 32vh, #06131e7a 56vh, #09131edb 91vh);
-      }
-      .scope #ui:before {
-        content: "";
-        position: absolute;
-        width: 62vh;
-        height: 62vh;
-        border: 1px solid #fffb;
-        left: 50%;
-        top: 50%;
-        border-radius: 50%;
-        transform: translate(-50%, -50%);
-      }
-      @media (max-height: 560px) {
-        #detail,
-        #hint {
-          display: none;
-        }
-        h1 {
-          font-size: 28px;
-        }
-        #action {
-          padding: 8px 12px;
-        }
-        footer {
-          gap: 4px;
-        }
-      }
-      :root {
-        --accent: #ccf9ff;
-        --pane: rgba(7, 18, 32, 0.78);
-      }
-      body {
-        background: #060d1d;
-        color: #f4f9ff;
-      }
-      #ui {
-        padding: 3.6vh 3.4vw;
-        background: linear-gradient(#020c2175, transparent 21%, transparent 54%, #020915e8);
-      }
-      strong {
-        color: #f7feff;
-      }
-      strong i {
-        color: var(--accent);
-      }
-      #ui button,
-      #show,
-      #power {
-        border-radius: 10px;
-        transition:
-          background 0.2s,
-          border-color 0.2s,
-          color 0.2s;
-      }
-      #ui button,
-      #show {
-        background: var(--pane);
-        border: 1px solid #bddfff44;
-        color: #e8f4ff;
-      }
-      #ui button:hover,
-      #show:hover,
-      #ui button[aria-pressed="true"],
-      #ui #action {
-        background: var(--accent);
-        color: #061424;
-        border-color: var(--accent);
-      }
-      #ui #action:hover {
-        background: white;
-      }
-      #ui #action {
-        padding: 12px 19px;
-        letter-spacing: 0.01em;
-      }
-      #ui small,
-      small,
-      #status {
-        color: var(--accent);
-      }
-      #detail {
-        color: #e1eaf4;
-      }
-      h1 {
-        font-family: Georgia, serif;
-        letter-spacing: -0.036em;
-      }
-      #ui #places {
-        gap: 6px;
-        mask-image: none;
-        padding: 4px 0 2px;
-      }
-      #ui #places button {
-        padding: 11px clamp(8px, 1.1vw, 20px);
-        font-size: clamp(12px, 1vw, 15px);
-        gap: 6px;
-      }
-      #places button:nth-child(5) {
-        margin: 0;
-      }
-      #places button:nth-child(n + 5):before {
-        content: none;
-      }
-      #places button:last-child:before {
-        content: "✧";
-        color: inherit;
-      }
-      #ui #places button:last-child {
-        border-color: #90ffe4b3;
-      }
-      #mix[aria-expanded="true"] {
-        outline: 1px solid var(--accent);
-      }
-      #ui aside {
-        z-index: 3;
-        background: #071323ef;
-        cursor: default;
-      }
-      input {
-        accent-color: var(--accent);
-      }
-      #ui header nav {
-        gap: 7px;
-      }
-      #ui header button {
-        padding: 11px 15px;
-        font-size: 13px;
-      }
-      #ui #phase {
-        color: #e4f9ff;
-        border-color: #92cdda80;
-        background: linear-gradient(110deg, #102740ed, #14213ddd);
-      }
-      #ui #phase:hover {
-        background: #294263;
-      }
-      #ui #phase:before {
-        content: "☼";
-        font-size: 17px;
-        line-height: 0.8;
-      }
-      #ui #phase[aria-pressed="false"]:before {
-        content: "☾";
-      }
-      #hint {
-        color: #c6dae8;
-      }
-      #ui #garden {
-        color: #acffe4;
-        background: #052126c9;
-        border-color: #99ecdf69;
-      }
-      #ui #garden:hover {
-        background: #183f45;
-      }
-      #ui #garden[aria-pressed="true"] {
-        background: #b8ffeb;
-        color: #062327;
-      }
-      @media (max-width: 980px) {
-        #ui #places button {
-          padding: 10px 8px;
-          font-size: 12px;
-        }
-        #ui #places {
-          max-width: 92vw;
-        }
-      }
-      @media (max-width: 740px) {
-        #ui header {
-          gap: 10px;
-          flex-wrap: wrap;
-        }
-        #ui header button {
-          padding: 9px;
-          font-size: 12px;
-        }
-        #hint {
-          display: none;
-        }
-        #ui header nav {
-          gap: 5px;
-        }
-        #ui aside {
-          top: 112px;
-        }
-        #ui #garden {
-          display: none;
-        }
-        #ui #places button {
-          font-size: 11px;
-        }
-        #ui footer {
-          max-width: 92vw;
-        }
-      }
-      @media (max-width: 510px) {
-        #ui header strong {
-          font-size: 0;
-          gap: 0;
-        }
-        #ui header i {
-          margin-left: 6px;
-        }
-        #ui header nav {
-          flex-wrap: nowrap;
-        }
-        #ui #hide {
-          font-size: 0;
-          gap: 0;
-        }
-        #ui #hide:after {
-          content: "Hide";
-          font-size: 12px;
-        }
-      }
-      .actions {
-        display: flex;
-        gap: 9px;
-        align-items: center;
-        flex-wrap: wrap;
-        margin-top: 12px;
-      }
-      #ui .actions button {
-        margin: 0;
-        min-height: 44px;
-      }
-      #ui #centerView,
-      #ui #gyro {
-        gap: 6px;
-      }
-      #ui #gyro[aria-pressed="true"] {
-        background: #b5ffec;
-        border-color: #b5ffec;
-        color: #062327;
-      }
-      #ui #gyro[aria-pressed="false"] {
-        background: #092330cf;
-        color: #b5ffec;
-        border-color: #b5ffec66;
-      }
-      #ui #gyro[aria-busy="true"] {
-        color: #fbdcb2;
-      }
-      #motionMessage {
-        position: fixed;
-        top: max(18vh, 86px);
-        left: 50%;
-        transform: translateX(-50%);
-        pointer-events: none;
-        width: max-content;
-        max-width: 88vw;
-        z-index: 15;
-        text-align: center;
-        line-height: 1.4;
-        background: #031521e8;
-        color: #ddfffa;
-        border: 1px solid #97ffe43d;
-        border-radius: 14px;
-        padding: 12px 16px;
-      }
-      @media (max-width: 510px) {
-        #ui header button {
-          min-height: 40px;
-          padding-inline: 8px;
-        }
-        #ui #centerView,
-        #ui #action {
-          padding: 10px 12px;
-        }
-        #ui #gyro {
-          gap: 4px;
-        }
-      }
-      @media (max-width: 380px) {
-        #ui header strong {
-          display: none;
-        }
-        #ui header nav {
-          width: 100%;
-          justify-content: space-between;
-        }
-        #ui #centerView svg {
-          display: none;
-        }
-      }
-      @media (max-height: 510px) and (orientation: landscape) {
-        #hint {
-          display: none;
-        }
-        #ui footer {
-          gap: 5px;
-        }
-        #ui h1 {
-          font-size: 32px;
-          margin: 0.08em 0;
-        }
-        #ui footer small {
-          display: none;
-        }
-        #ui .actions {
-          margin-top: 6px;
-        }
-        #ui #places button {
-          padding-block: 8px;
-        }
-        #ui #detail {
-          max-width: 85vw;
-          font-size: 12px;
-        }
-        #ui aside {
-          top: 64px;
-          max-height: calc(100dvh - 72px);
-          overflow: auto;
-          z-index: 4;
-        }
-      }
+      #relay header {display:flex; align-items:center; justify-content:space-between}
     </style>
+  </head>
+  <body>
     <dialog id="relay">
       <header><small id="mode"></small><button id="closeRelay">Close</button></header>
       <h2>Orbital uplink</h2>
@@ -729,67 +245,85 @@
 
     <canvas aria-label="Nobius panorama. Drag or use arrow keys to look around."></canvas>
     <div id="ui" hidden>
-      <header>
-        <strong><i></i>NOBIUS</strong>
-        <nav>
-          <button id="garden">✧ Lumen Vale</button>
-          <button hidden id="gyro" aria-pressed="false" title="Look around by moving your device">
-            <svg
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="8" />
-              <ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-35 12 12)" />
-              <circle cx="12" cy="12" r="1.5" fill="currentColor" /></svg
-            ><span>Gyro</span>
-          </button>
-          <button id="phase" aria-label="Toggle night lighting" aria-pressed="false">Night</button>
-          <button id="mix" aria-expanded="false">♫ &nbsp; Audio</button
-          ><button id="hide">Hide controls</button>
-        </nav>
-      </header>
-      <aside hidden>
-        <small>Soundscape</small><label>Ambience <input type="range" value="50" id="wind" /></label
-        ><label>Interactions <input type="range" id="fx" value="64" /></label
-        ><label>Music <input type="range" value="30" id="music" /></label
-        ><button id="power" aria-pressed="true">Mute audio</button>
-      </aside>
-      <div id="hint">
-        Drag to look · Scroll to zoom · Drag the route bar to travel · B for lens effects
+      <div class="brand">
+        <svg width="34" height="29" viewBox="0 0 38 32" aria-hidden="true">
+          <g transform="rotate(-34 19 16)" fill="none" stroke="currentColor">
+            <circle cx="19" cy="16" r="11" stroke-width="1.6"/>
+            <ellipse cx="19" cy="16" rx="20" ry="4.8" stroke-width="1.2"/>
+            <circle cx="34" cy="13" r="2.25" fill="var(--ice)" stroke="none"/>
+          </g>
+        </svg>NOBIUS
       </div>
       <footer>
-        <div>
-          <small>The mineral sea</small>
-          <h1 aria-live="polite">Amber Shelf</h1>
-          <p id="detail"></p>
-          <div class="actions">
-            <button hidden id="action"></button>
-            <button hidden id="centerView" title="Center the view on this location">
-              <svg
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="7.5" />
-                <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
-                <circle cx="12" cy="12" r="1.6" /></svg
-              >Recenter
-            </button>
-          </div>
-        </div>
-        <nav id="places" aria-label="Travel to viewpoint"></nav>
+        <div class="index"><span id="ordinal">01</span><i></i>09</div>
+        <h1 aria-live="polite">Amber Shelf</h1>
+        <p id="hint">Hold to travel</p>
       </footer>
+      <section id="drawer" hidden aria-label="Explorer menu" class="glass">
+        <div class="bar">
+          <div><small>Mineral Sea</small><h2>Flight map</h2></div>
+          <output id="journal" aria-label="Signals found">0 / 9 signals</output>
+        </div>
+        <div id="atlas">
+          <svg viewBox="0 0 360 230" preserveAspectRatio="none" aria-hidden="true">
+            <path id="contours"/><path id="course"/>
+          </svg>
+          <nav id="places" aria-label="Choose a destination"></nav>
+        </div>
+        <div class="route">
+          <strong id="preview"></strong>
+          <span id="location"></span>
+        </div>
+        <p id="detail"></p>
+        <button id="action" hidden></button>
+        <div id="tools">
+          <button id="mix" aria-expanded="false" aria-controls="sound">
+            <svg viewBox="0 0 24 24"><path d="M3 10v4m4-9v14m5-17v20m5-16v12m4-8v4"/></svg>Audio
+          </button>
+          <button hidden id="gyro" aria-pressed="false" title="Steer by moving your device">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m9 15 2-4 4-2-2 4Z"/></svg><span>Gyro</span>
+          </button>
+          <button id="centerView" hidden>Recenter</button>
+          <button id="hide" title="Hide interface">
+            <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>Hide HUD
+          </button>
+        </div>
+        <aside hidden id="sound">
+          <label>Ambience<input type="range" value="50" id="wind"></label>
+          <label>Interactions<input type="range" id="fx" value="64"></label>
+          <label>Music<input type="range" value="30" id="music"></label>
+          <button id="power" aria-pressed="true">Mute audio</button>
+        </aside>
+      </section>
+      <section id="shortcuts" hidden aria-label="Keyboard shortcuts" class="glass">
+        <small>Nobius</small><h2>Controls</h2>
+        <p>Drag to look around. Scroll to zoom. Hold the scene, slide to a map point and release to travel.</p>
+        <dl>
+          <dt>Flight map</dt><dd>M</dd>
+          <dt>Travel to a zone</dt><dd>1 – 9</dd>
+          <dt>Previous / next</dt><dd>[ &nbsp; ]</dd>
+          <dt>Look around</dt><dd>← ↑ ↓ →</dd>
+          <dt>Use local signal</dt><dd>Space</dd>
+          <dt>Dark mode</dt><dd>N</dd>
+          <dt>Cinematic lighting</dt><dd>B</dd>
+          <dt>Frame rate</dt><dd>F</dd>
+          <dt>Controls</dt><dd>?</dd>
+          <dt>Close / restore HUD</dt><dd>Esc</dd>
+        </dl>
+      </section>
+      <nav class="dock glass" aria-label="World controls">
+        <button id="phase" title="Dark mode (N)" aria-label="Dark mode" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M20.6 13.8A9 9 0 0 1 10.2 3.4a9 9 0 1 0 10.4 10.4Z"/><path d="M17 3v5m-2.5-2.5h5"/></svg>
+        </button>
+        <button id="keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-expanded="false" aria-controls="shortcuts">
+          <svg viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5 9h.2m3.3 0h.2m3.3 0h.2m3.3 0h.2m3.3 0h.2M5 12h.2m3.3 0h.2m3.3 0h.2m3.3 0h.2m3.3 0h.2M9 15.3h6"/></svg>
+        </button>
+        <button id="menu" aria-controls="drawer" title="Flight map (M)" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><path class="open" d="M3 6h18M3 12h12M3 18h16"/><path class="close" d="m6 6 12 12M18 6 6 18"/></svg>Menu
+        </button>
+      </nav>
     </div>
-    <button hidden id="show">Show controls</button>
+    <button hidden id="show" class="glass">Show HUD</button>
     <div id="msg">Opening Nobius…</div>
     <script
       src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"
@@ -799,6 +333,7 @@
     <script src="./stormfront.js"></script>
     <script src="./acoustics.js"></script>
     <script src="./landmarks.js"></script>
+    <script src="./atlas.js"></script>
     <script>
       "use strict";
       const standalone = document.currentScript?.hasAttribute("data-standalone");
@@ -814,6 +349,8 @@
           }),
           scene = new T.Scene(),
           cam = new T.PerspectiveCamera(65, 1, 0.06, 1800);
+        let quality = 0;
+        const scales = [1, .83, .69, .56];
         function resize() {
           // Bound mobile fill cost while keeping CSS coordinates and picking identical.
           const gl = renderer.getContext(),
@@ -821,9 +358,9 @@
             edge = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
           renderer.setPixelRatio(
             Math.min(
-              devicePixelRatio,
+              devicePixelRatio * scales[quality],
               navigator.maxTouchPoints > 0
-                ? Math.sqrt(3750000 / Math.max(1, innerWidth * innerHeight))
+                ? Math.sqrt(2900000 / Math.max(1, innerWidth * innerHeight)) * scales[quality]
                 : devicePixelRatio,
               Math.min(edge, limits[0]) / innerWidth,
               Math.min(edge, limits[1]) / innerHeight,
@@ -2225,7 +1762,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         // one dynamic line buffer for the channel and its thinner tributaries.
         const strike = group(scene, 0, 0, 0);
         const lightning = new T.LineBasicMaterial({
-          color: new T.Color(0xd7b7ff).multiplyScalar(5.8),
+          color: new T.Color(0xeee2ff).multiplyScalar(8.8),
           transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending,
           vertexColors: true,
         });
@@ -2237,7 +1774,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
         channel.frustumCulled = false;
         strike.add(channel);
         const coreMaterial = new T.MeshBasicMaterial({
-          color: new T.Color(0xe4baff).multiplyScalar(24),
+          color: new T.Color(0xf5edff).multiplyScalar(19),
           transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending,
         });
         const cores = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 5), coreMaterial, 72);
@@ -2275,7 +1812,7 @@ gl_FragColor=vec4(c+vec3(.46,.3,.52)*pow(abs(w)*.5,4.)+.15*(1.-q.y),1.);}`,
                 const end = pt.clone().add(new T.Vector3(
                   (Math.random() - .5) * span * 2, -span * .67, (Math.random() - .5) * span * 1.7
                 ));
-                branch(pt, end, level ? 7 : 20, power * .155, level + 1);
+                branch(pt, end, level ? 7 : 20, power * .216, level + 1);
               }
               last = pt;
             }
@@ -3302,11 +2839,10 @@ void main(){
         function setPhase() {
           dark = !dark;
           $("#phase").setAttribute("aria-pressed", String(dark));
-          $("#phase").textContent = dark ? "Daylight" : "Night";
+          $("#phase").title = dark ? "Daylight (N)" : "Dark mode (N)";
           if (ac?.state === "running") voice(air, dark ? 329.63 : 493.88, 2.1, 0.042, 0.26, 0, 0.045);
         }
         $("#phase").onclick = setPhase;
-        $("#garden").onclick = () => travel(8);
         // Sky scatter and phosphorescent mineral colours at each landing.
         const palettes = [
           [0xffab62,0x62edff], [0xb8d8ff,0x66ffe7], [0x8794e5,0xff449c],
@@ -3416,11 +2952,12 @@ void main(){
         }
         function interact(hit) {
           if (flight || relay.open) return;
-          if (active === 2 && performance.now() * 0.001 - activeSince[2] < 2.5) return;
+          if (active === 2 && performance.now() * 0.001 - activeSince[2] < 1.15) return;
           activeSince[active] = performance.now() * 0.001;
+          atlas.discover();
           if (!hit && active !== 3 && active !== 6) {
             const angle = stops[active][3],
-              tilt = [0.14, 0.055, 0.215, 0, 0.06, -0.05, 0, -0.22, -0.055][active];
+              tilt = [0.14, 0.055, 0.18, 0, 0.06, -0.05, 0, -0.22, -0.055][active];
             aim = [angle, tilt];
             zoom = 65;
           }
@@ -3492,7 +3029,7 @@ void main(){
             (mat, i) =>
               (mat.emissiveIntensity = .035 + .18 * night.value + 1.85 * Math.exp(-Math.pow((age(1) - i * 0.12 - 0.16) * 3.5, 2))),
           );
-          tempest.value = mix(tempest.value, active === 2 ? 1 : 0, 1 - Math.exp(-dt * 2.1));
+          tempest.value = mix(tempest.value, active === 2 ? 1 : 0, 1 - Math.exp(-dt * 5.7));
           if (active === 2 && !flight && !document.hidden) {
             if (nextStrike === 0) nextStrike = t + .82;
             if (t >= nextStrike) thunderbolt(t, false);
@@ -3541,7 +3078,6 @@ void main(){
           motionMessage = $("#motionMessage");
         const touchDevice = navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
         gyroButton.hidden = !touchDevice;
-        if (touchDevice) $("#hint").textContent = "Drag to look · Tap Gyro to steer with your phone";
         const motion = {
           state: "off",
           generation: 0,
@@ -3678,7 +3214,7 @@ void main(){
             stopMotion("Gyro off · Drag to look around.");
             return;
           }
-          audioPanel(false);
+          atlas.close();
           if (!window.isSecureContext) {
             motionNote("Open Nobius over HTTPS for motion controls. You can still drag to look.", 5100);
             return;
@@ -3749,8 +3285,7 @@ void main(){
           }
           nextStrike = i === 2 ? 0 : Infinity;
           active = i;
-          $("#garden").setAttribute("aria-pressed", String(i === 8));
-          gust(1.78, 960, 0.32, -0.74);
+          gust(.72, 960, 0.23, -0.74);
           flight = {
             x: cam.position.x,
             z: cam.position.z,
@@ -3759,24 +3294,16 @@ void main(){
             pitch,
             delta: Math.atan2(sin(a - yaw), cos(a - yaw)),
             start: performance.now(),
-            duration: Math.max(1800, Math.hypot(x - cam.position.x, z - cam.position.z) * 52),
+            duration: gentle.matches ? 1 : Math.min(890, 365 + Math.hypot(x - cam.position.x, z - cam.position.z) * 4.4),
           };
           drag = null;
-          $("#places").childNodes.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+          atlas.sync();
           $("h1").textContent = name;
           zoom = 65;
           place();
-          strip.children[i].scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
         }
-        stops.forEach(([name], i) => {
-          let b = document.createElement("button");
-          b.textContent = name;
-          b.setAttribute("aria-pressed", i === 0);
-          b.onclick = () => travel(i);
-          $("#places").append(b);
-        });
         canvas.onpointerdown = (e) => {
-          if (!flight && e.button === 0) {
+          if (!flight && e.isPrimary && e.button === 0) {
             aim = null;
             canvas.style.cursor = "grabbing";
             rebaseMotion();
@@ -3787,46 +3314,15 @@ void main(){
         canvas.onpointermove = (e) => {
           if (drag) {
             drag[4] = Math.max(drag[4], Math.hypot(e.clientX - drag[0], e.clientY - drag[1]));
-            yaw = drag[2] - (e.clientX - drag[0]) * 0.004;
-            pitch = drag[3] + (e.clientY - drag[1]) * 0.004;
+            yaw = drag[2] - (e.clientX - drag[0]) * (scope ? .0028 : .0063);
+            pitch = drag[3] + (e.clientY - drag[1]) * (scope ? .0028 : .0063);
           }
         };
         canvas.onlostpointercapture = () => {
           drag = null;
           canvas.style.cursor = "grab";
         };
-        canvas.onwheel = (e) => (zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.02, scope ? 12 : 38, 85));
-        const panel = $("aside");
-        function audioPanel(open) {
-          panel.hidden = !open;
-          $("#mix").setAttribute("aria-expanded", open);
-        }
-        $("#mix").onclick = () => audioPanel(panel.hidden);
-        $("#hide").onclick = () => {
-          audioPanel(false);
-          $("#ui").hidden = true;
-          $("#show").hidden = false;
-        };
-        $("#show").onclick = () => {
-          $("#ui").hidden = false;
-          $("#show").hidden = true;
-        };
-        addEventListener("keydown", (e) => {
-          if (relay.open) return;
-          if (e.key === "Escape") {
-            $("#show").click();
-            audioPanel(false);
-          }
-          if (flight || e.target.tagName === "INPUT") return;
-          if (e.key.startsWith("Arrow")) {
-            aim = null;
-            rebaseMotion();
-          }
-          if (e.key === "ArrowLeft") yaw -= 0.09;
-          if (e.key === "ArrowRight") yaw += 0.09;
-          if (e.key === "ArrowUp") pitch += 0.06;
-          if (e.key === "ArrowDown") pitch -= 0.06;
-        });
+        canvas.onwheel = (e) => (zoom = T.MathUtils.clamp(zoom + e.deltaY * .035, scope ? 12 : 38, 85));
         let audioOn = true,
           trim,
           ac,
@@ -4611,7 +4107,7 @@ void main(){
         };
         function openRelay() {
           if (active !== 6 || flight) return;
-          audioPanel(false);
+          atlas.close();
           rebaseMotion();
           relay.showModal();
           radio("open");
@@ -4639,7 +4135,6 @@ void main(){
           }
         });
         $("#closeRelay").onclick = () => relay.close();
-        $("#action").onclick = () => interact();
         const cast = new T.Raycaster();
         // Use the same visible target for hover and click. Background props never trigger another site's action.
         function targetAt(e, occlude) {
@@ -4719,47 +4214,24 @@ void main(){
               : notes[active];
           $("#action").hidden = !!flight;
           centerButton.hidden = !!flight || motion.state !== "on";
-          $("#action").textContent = labels[active] + "   ›";
+          $("#action").textContent = labels[active] + "  ↗";
+          $("#hint").textContent = active === 2
+            ? "Tap the eye for lightning  ·  Hold to travel"
+            : labels[active] + "  ·  Hold to travel";
         }
         place();
-        // Drag across the route strip, or click a destination.
-        const strip = $("#places");
-        let slide,
-          block = false;
-        strip.onpointerdown = (e) => {
-          slide = [e.clientX, strip.scrollLeft];
-          block = false;
-        };
-        strip.onpointermove = (e) => {
-          if (!slide) return;
-          let dx = e.clientX - slide[0];
-          if (Math.abs(dx) > 7) {
-            block = true;
-            strip.setPointerCapture(e.pointerId);
-            strip.scrollLeft = slide[1] - dx;
-          }
-        };
-        strip.onpointerup = (e) => {
-          if (slide && block && Math.abs(e.clientX - slide[0]) > 50) {
-            const dx = slide[0] - e.clientX,
-              steps = Math.min(stops.length - 1, Math.max(1, Math.round(Math.abs(dx) / 200)));
-            travel((active + Math.sign(dx) * steps + stops.length) % stops.length);
-          }
-          slide = null;
-        };
-        strip.onpointercancel = () => (slide = null);
-        strip.addEventListener(
-          "click",
-          (e) => {
-            if (block && e.detail) e.stopPropagation();
-          },
-          true,
-        );
+        const atlas = createAtlas({
+          $, canvas, stops, height, active: () => active, travel, use: () => interact(),
+          look: (dx,dy) => { aim=null; yaw+=dx; pitch+=dy; },
+          blocked: (allowTravel=false) => relay.open || (!allowTravel && !!flight),
+          motion: rebaseMotion,
+          cancelDrag: () => { drag=null; canvas.style.cursor="grab"; },
+        });
         // One frame per display refresh. At 120 Hz each frame has 8.33 ms.
         const meter = document.createElement("output");
         meter.hidden = true;
         meter.style.cssText =
-          "position:fixed;right:20px;bottom:86px;z-index:12;background:#05111cdc;color:#bcf7ed;padding:7px 11px;border-radius:7px;pointer-events:none;font:12px monospace";
+          "position:fixed;right:20px;top:18px;z-index:12;background:#05111cdc;color:#bcf7ed;padding:7px 11px;border-radius:7px;pointer-events:none;font:12px monospace";
         document.body.append(meter);
         addEventListener("keydown", (e) => {
           if (
@@ -4846,7 +4318,6 @@ void main(){
         });
         const highPrecision =
           renderer.capabilities.isWebGL2 && renderer.extensions.has("EXT_color_buffer_float");
-        if (!highPrecision) $("#hint").textContent = $("#hint").textContent.split(" · B for")[0];
         let film = highPrecision,
           beauty,
           levels = [],
@@ -4937,7 +4408,7 @@ void main(){
             beauty = new T.WebGLRenderTarget(w, h, {
               ...opts,
               depthBuffer: true,
-              samples: w * h <= 4200000 && samples.length ? Math.min(...samples) : 0,
+              samples: !quality && w * h <= 2400000 && samples.length ? Math.min(...samples) : 0,
             });
             levels = [4, 8, 16, 32].map(
               (k) =>
@@ -4996,6 +4467,75 @@ void main(){
           renderer.render(screenPass, ortho);
         }
 
+        // Use GPU timings where supported, without blocking on unfinished work.
+        // RAF is the fallback. A steady 60 Hz display alone doesn't imply GPU load.
+        const performanceBudget = (() => {
+          const gl = renderer.getContext();
+          const timer = renderer.capabilities.isWebGL2 && gl.getExtension("EXT_disjoint_timer_query_webgl2");
+          const budget = 1000 / 120;
+          let query, measuring = false, prev, fast = 0, slow = 0, warmup = 4, ticks = 0;
+          let highRefresh = false, mean = 0;
+          function reset() {
+            prev = undefined;
+            warmup = 4;
+            slow = fast = mean = 0;
+            highRefresh = false;
+          }
+          function sample(ms,limit) {
+            if (!Number.isFinite(ms) || ms <= 0 || document.hidden) return;
+            mean += (ms-mean)*(mean ? .24 : 1);
+            slow = mean > limit*1.15 ? slow+1 : 0;
+            fast = mean < limit*.65 ? fast+1 : 0;
+            if (quality < scales.length-1 && (slow >= 12 || (slow >= 3 && mean > 4*limit))) {
+              quality = mean > 7*limit ? scales.length-1 : quality+1;
+            } else if (quality && fast >= 90) {
+              quality--;
+            } else return;
+            slow = fast = mean = 0;
+            warmup = 5;
+            lastFlood = -Infinity;
+            resize();
+          }
+          document.addEventListener("visibilitychange", reset);
+          window.addEventListener("resize", reset);
+          return {
+            start(now) {
+              const dt = now-prev;
+              prev = now;
+              if (dt>4 && dt<10.5) highRefresh = true;
+              if (warmup) { warmup--; return; }
+              // Timer queries may be unavailable for a long time on a software backend.
+              if (dt > 125 && quality < scales.length-1) {
+                sample(dt,budget);
+                return;
+              }
+              if (!timer) {
+                sample(dt, highRefresh ? budget : 1000 / 60);
+                return;
+              }
+              if (query && gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)) {
+                if (!gl.getParameter(timer.GPU_DISJOINT_EXT))
+                  sample(gl.getQueryParameter(query,gl.QUERY_RESULT) / 1e6,budget);
+                gl.deleteQuery(query);
+                query = null;
+              }
+              if (!query && (ticks++ % 4 === 0)) {
+                query = gl.createQuery();
+                if (query) {
+                  gl.beginQuery(timer.TIME_ELAPSED_EXT,query);
+                  measuring = true;
+                }
+              }
+            },
+            end() {
+              if (measuring) {
+                gl.endQuery(timer.TIME_ELAPSED_EXT);
+                measuring = false;
+              }
+            }
+          };
+        })();
+
         function frame(now) {
           if (relay.open) {
             if (sampleStart) resetMeter();
@@ -5019,6 +4559,7 @@ void main(){
           animateSites(t, dt);
           transit = divide.update(dt, gentle.matches);
           steer(dt);
+          atlas.steer(dt);
           if (flight) {
             let f = flight,
               [, x, z] = stops[active],
@@ -5030,13 +4571,13 @@ void main(){
               X,
               height(X, Z) +
                 2.2 +
-                sin(Math.PI * k) * 13 +
+                sin(Math.PI * k) * 6 +
                 (active === 3 ? 16 * k : 0) +
                 (f.y - height(f.x, f.z) - 2.2) * (1 - k),
               Z,
             );
             yaw = f.yaw + f.delta * k;
-            pitch = mix(f.pitch, arrivalPitch(active), k) - 0.23 * sin(k * Math.PI);
+            pitch = mix(f.pitch, arrivalPitch(active), k) - 0.12 * sin(k * Math.PI);
             if (u >= 1) {
               flight = null;
               place();
@@ -5044,7 +4585,7 @@ void main(){
           }
           if (aim && !flight) {
             const delta = aim[0] - yaw,
-              weight = 1 - Math.exp(-dt * 7);
+              weight = 1 - Math.exp(-dt * 13);
             yaw += Math.atan2(sin(delta), cos(delta)) * weight;
             pitch = mix(pitch, aim[1], weight);
             if (
@@ -5110,7 +4651,8 @@ void main(){
             ray.morphTargetInfluences[1] = cos(t * 2.4 + i);
           });
           squall.visible = tempest.value > 0.015;
-          uniforms.sampleCount.value = canvas.width * canvas.height > 2600000 || touchDevice ? 14 : 22;
+          uniforms.sampleCount.value = quality ? [22, 15, 11, 8][quality] :
+            canvas.width * canvas.height > 2150000 || touchDevice ? 14 : 22;
           dust.position.x = sin(t * 0.14) * 14;
           dust.position.y = sin(t * 0.36);
           mixWorld(t);
@@ -5136,12 +4678,14 @@ void main(){
             age: i => Math.max(0, t - activeSince[i]),
             origin: splash.material.uniforms.origin.value, link: t - signalTime, soft: gentle.matches,
           });
+          performanceBudget.start(now);
           renderWorld();
+          performanceBudget.end();
           countFrame(now);
           requestAnimationFrame(frame);
         }
         // An optional fragment opens a specific viewpoint without changing the
-        // normal Amber Shelf start, navigation history or the route strip.
+        // normal Amber Shelf start or adding browser history entries.
         const fragment = location.hash.toLowerCase() || (standalone ? "#stormfront" : "");
         const requested = stops.findIndex(([name]) =>
           "#" + name.toLowerCase().replaceAll(" ", "-") === fragment

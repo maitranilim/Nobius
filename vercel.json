@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm install --no-save --no-package-lock --ignore-scripts three@0.160.0",
+  "buildCommand": "mkdir -p dist && node world/check.mjs node_modules/three && node world/pack.mjs node_modules/three dist/index.html",
+  "outputDirectory": "dist"
+}
